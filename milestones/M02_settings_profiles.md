@@ -1,6 +1,6 @@
 # M02 — Settings, Profiles, Color Schemes (домен без UI)
 
-**Статус:** Pending  
+**Статус:** Done  
 **Зависимости:** M01 Done  
 **Цель:** полностью перенести **модель** настроек, профилей и цветовых схем с GSettings на UserDefaults/JSON так, чтобы UI (M08) и Terminal (M04) только читали/писали эти API.
 

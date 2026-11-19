@@ -12,14 +12,14 @@ let package = Package(
     targets: [
         .target(
             name: "MilixCore",
-            path: "Sources/MilixCore"
+            path: "Sources/MilixCore",
+            resources: [.copy("Resources/schemes")]
         ),
         .executableTarget(
             name: "Milix",
             dependencies: ["MilixCore"],
             path: "Sources/MilixApp",
             resources: [
-                .copy("Resources/schemes"),
                 .copy("Resources/Icons")
             ]
         ),
