@@ -108,6 +108,7 @@ final class MilixApp: NSObject, NSApplicationDelegate {
             RunLoop.main.add(timer, forMode: .common)
         }
         NSApp.activate(ignoringOtherApps: true)
+        if let window = appWindow?.window { InstallerCleanup.offer(in: window) }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

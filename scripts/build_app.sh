@@ -11,6 +11,12 @@ if [[ "$output" != *.app || -e "$output" || -L "$output" ]]; then
     exit 1
 fi
 
+installer_id=${MILIX_INSTALLER_ID:-}
+if [[ -n "$installer_id" && ! "$installer_id" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]; then
+    echo "MILIX_INSTALLER_ID must be a UUID" >&2
+    exit 1
+fi
+
 scratch=${TILIX_SWIFT_SCRATCH_PATH:-"$project/.build"}
 build_args=(-c release --scratch-path "$scratch")
 build_system=${TILIX_SWIFT_BUILD_SYSTEM:-}
@@ -87,6 +93,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+if [[ -n "$installer_id" ]]; then
+    /usr/libexec/PlistBuddy -c "Add :MilixInstallerID string $installer_id" "$app/Contents/Info.plist"
+fi
 plutil -lint "$app/Contents/Info.plist"
 codesign --sign - "$app"
 codesign --verify --deep --strict "$app"

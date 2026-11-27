@@ -17,8 +17,9 @@ trap 'rm -rf "$stage"' EXIT
 
 payload="$stage/payload"
 mkdir "$payload"
-"$project/scripts/build_app.sh" "$payload/Milix.app"
+MILIX_INSTALLER_ID="$(uuidgen)" "$project/scripts/build_app.sh" "$payload/Milix.app"
 ln -s /Applications "$payload/Applications"
+cp "$project/Resources/Installer.ds_store" "$payload/.DS_Store"
 
 image="$stage/Milix.dmg"
 hdiutil create -volname Milix -srcfolder "$payload" -fs HFS+ -format UDZO "$image"

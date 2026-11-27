@@ -346,3 +346,8 @@
 "Restore Terminal" = "Restore Terminal";
 "Enable input synchronization for this terminal" = "Enable input synchronization for this terminal";
 "Disable input synchronization for this terminal" = "Disable input synchronization for this terminal";
+"Milix is installed" = "Milix is installed";
+"Eject and move “%@” to the Trash?" = "Eject and move “%@” to the Trash?";
+"Move to Trash" = "Move to Trash";
+"Keep Disk Image" = "Keep Disk Image";
+"Could not remove the Milix installer" = "Could not remove the Milix installer";
