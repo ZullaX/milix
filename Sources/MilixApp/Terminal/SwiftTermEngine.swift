@@ -371,6 +371,9 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
         var variables = ProcessInfo.processInfo.environment
         variables["TERM"] = "xterm-256color"
         variables["COLORTERM"] = "truecolor"
+        // The launcher may suppress colors for its own output. A new PTY advertises color.
+        // An explicit child override or the shell's startup files can still set NO_COLOR.
+        variables.removeValue(forKey: "NO_COLOR")
         variables["LANG"] = variables["LANG"] ?? "en_US.UTF-8"
         variables["TILIX_ID"] = uuid
         variables.merge(environment) { _, override in override }

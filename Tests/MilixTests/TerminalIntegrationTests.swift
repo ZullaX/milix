@@ -22,7 +22,7 @@ final class TerminalIntegrationTests: XCTestCase {
     }
 
     @MainActor
-    func testHtopProducesColoredCellsWhenColorIsEnabled() throws {
+    func testHtopProducesColoredCellsInNewPTY() throws {
         guard let path = ProcessInfo.processInfo.environment["TILIX_TEST_HTOP"] else {
             throw XCTSkip("Set TILIX_TEST_HTOP to the htop executable to exercise it in a real PTY.")
         }
@@ -34,7 +34,7 @@ final class TerminalIntegrationTests: XCTestCase {
         try "color_scheme=0\n".write(to: config, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: config) }
         try engine.spawn(command: [path], workingDirectory: nil,
-                         environment: ["NO_COLOR": "", "HTOPRC": config.path])
+                         environment: ["HTOPRC": config.path])
         XCTAssertTrue(waitFor {
             (0..<terminal.rows).contains { row in
                 (0..<terminal.cols).contains { column in
