@@ -2,6 +2,9 @@ import AppKit
 import MilixCore
 
 final class TerminalChromeView: NSView {
+    private static let participatingKeyboard = NSImage(systemSymbolName: "keyboard.fill", accessibilityDescription: nil)
+    private static let excludedKeyboard = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)
+
     let titleField = NSTextField(labelWithString: UIStrings.text("Terminal"))
     let bellIndicator = NSImageView()
     let synchronizeInputButton = NSButton()
@@ -97,7 +100,7 @@ final class TerminalChromeView: NSView {
         closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close terminal")
         synchronizeInputButton.setButtonType(.onOff)
         synchronizeInputButton.isHidden = true
-        synchronizeInputButton.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)
+        synchronizeInputButton.imagePosition = .imageLeft
         for button in [synchronizeInputButton, menuButton, closeButton] {
             button.bezelStyle = .inline
             button.refusesFirstResponder = true
@@ -210,6 +213,19 @@ final class TerminalChromeView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) { onPointerEnter?() }
+
+    func setSynchronization(visible: Bool, participating: Bool) {
+        let button = synchronizeInputButton
+        button.isHidden = !visible
+        button.state = participating ? .on : .off
+        button.image = participating ? Self.participatingKeyboard : Self.excludedKeyboard
+        button.title = participating ? "✓" : "−"
+        let label = UIStrings.text(participating
+            ? "Disable input synchronization for this terminal"
+            : "Enable input synchronization for this terminal")
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+    }
 
     func setHeader(visible: Bool, small: Bool) {
         dragHeader.isHidden = !visible

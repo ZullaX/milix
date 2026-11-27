@@ -503,15 +503,7 @@ final class TerminalViewController: NSViewController {
     }
 
     private func updateSynchronizationButton() {
-        guard let button = chrome?.synchronizeInputButton else { return }
-        button.isHidden = !synchronizeInput
-        button.state = synchronizeInputOverride ? .on : .off
-        button.contentTintColor = synchronizeInputOverride ? .controlAccentColor : .secondaryLabelColor
-        let label = UIStrings.text(synchronizeInputOverride
-            ? "Disable input synchronization for this terminal"
-            : "Enable input synchronization for this terminal")
-        button.toolTip = label
-        button.setAccessibilityLabel(label)
+        chrome?.setSynchronization(visible: synchronizeInput, participating: synchronizeInputOverride)
     }
 
     @objc private func toggleSynchronizationParticipation() {
