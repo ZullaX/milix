@@ -353,7 +353,7 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
             throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: directory])
         }
         let shell = URL(fileURLWithPath: executable).lastPathComponent
-        launchesShell = ["sh", "bash", "zsh", "fish", "ksh", "csh", "tcsh", "dash", "nu"].contains(shell)
+        launchesShell = TerminalShell.isKnownExecutableName(shell)
             && !command.dropFirst().contains(where: { $0 == "-c" || !$0.hasPrefix("-") })
         windowTitle = nil
         terminalView.signalParser = ShellSignalParser()
