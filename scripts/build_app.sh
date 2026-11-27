@@ -42,6 +42,7 @@ for module in Milix_Milix Milix_MilixCore SwiftTerm_SwiftTerm; do
     ditto "$bin/$module.bundle" "$app/Contents/Resources/$module.bundle"
 done
 cp Resources/AppIcon.icns Resources/AppIcon.LICENSE LICENSE "$app/Contents/Resources/"
+cp "$scratch/checkouts/SwiftTerm/LICENSE" "$app/Contents/Resources/SwiftTerm.LICENSE"
 
 version=$(sed -nE 's/.*applicationVersion = "([0-9]+\.[0-9]+\.[0-9]+)-macOS\.([0-9]+)".*/\1 \2/p' Sources/MilixCore/Constants/Constants.swift)
 read -r short_version build_version <<< "$version"

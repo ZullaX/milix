@@ -30,6 +30,8 @@
 
 ## macOS порт
 
+Автор порта Milix для macOS — [ZullaX](https://github.com/ZullaX).
+
 macOS порт: **Swift + AppKit + SwiftTerm**
 
 Используется лицензия **MPL-2.0** (как у upstream Tilix).

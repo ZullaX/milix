@@ -889,7 +889,7 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: Constants.applicationName, .applicationVersion: version,
             .applicationIcon: NSApp.applicationIconImage as Any,
-            .credits: NSAttributedString(string: "Original Tilix by Gerald Nunn and contributors.\nMilix is an independent macOS reimplementation using SwiftTerm.\nMilix is licensed under MPL-2.0.\nhttps://gnunn1.github.io/tilix-web/")
+            .credits: NSAttributedString(string: "macOS port by \(Constants.applicationAuthor).\nOriginal Tilix by Gerald Nunn and contributors.\nMilix is an independent macOS reimplementation using SwiftTerm.\nMilix is licensed under MPL-2.0.\nhttps://github.com/ZullaX/milix")
         ])
     }
 

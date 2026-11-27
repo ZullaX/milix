@@ -3,6 +3,7 @@
   <h1>Milix</h1>
   <p><strong>Терминал для macOS с разбиением на панели</strong></p>
   <p>Вкладки, сеансы, синхронный ввод и профили в одном окне.</p>
+  <p><strong><a href="https://github.com/ZullaX/milix/releases/download/v0.1.0/Milix-arm64.dmg">Скачать для Apple Silicon</a></strong> · <a href="https://github.com/ZullaX/milix/releases">Релизы</a></p>
   <p><a href="#установка">Установка</a> · <a href="#возможности">Возможности</a> · <a href="#разработка">Разработка</a></p>
 </div>
 
@@ -10,7 +11,11 @@ Milix — независимый аналог [Tilix для Linux](https://githu
 
 ## Установка
 
-Milix рассчитан на **macOS 13 и новее**. Для локальной установки соберите образ на своём Mac с Xcode и Swift 6.
+Milix рассчитан на **macOS 13 и новее**. Первый предварительный релиз включает [готовый DMG для Apple Silicon](https://github.com/ZullaX/milix/releases/tag/v0.1.0). Откройте образ, перетащите Milix в папку **Программы** и запустите установленную копию. Если образ ещё открыт, Milix предложит извлечь его и переместить установщик в Корзину.
+
+Сборка подписана локально и не нотариализирована Apple. Gatekeeper может запросить дополнительное подтверждение или заблокировать запуск на управляемом Mac. [Как macOS проверяет приложения](https://support.apple.com/en-us/102445)
+
+Для сборки на Intel или из исходников нужны Xcode и Swift 6:
 
 ```bash
 git clone https://github.com/ZullaX/milix.git
@@ -18,11 +23,7 @@ cd milix
 ./scripts/build_dmg.sh
 ```
 
-1. Откройте образ в `dist/`. На Apple Silicon он называется `Milix-arm64.dmg`, на Intel — `Milix-x86_64.dmg`.
-2. Перетащите Milix в папку **Программы** и запустите установленную копию.
-3. Если образ ещё открыт, Milix предложит извлечь его и переместить установщик в Корзину.
-
-Скрипт собирает пакет для архитектуры текущего Mac с локальной подписью.
+Готовый образ для архитектуры текущего Mac появится в `dist/`.
 
 ## Возможности
 
@@ -32,8 +33,6 @@ cd milix
 - **Сеансы.** Сохраняйте раскладки в `.tilix` и открывайте их из Finder. Файлы сеансов Tilix для Linux можно загрузить через меню **Файл**.
 - **Quake и Finder.** Вызывайте выпадающий терминал горячей клавишей и открывайте папки через службу **Open in Milix**.
 - **Работа с выводом.** В терминале есть поиск по истории, индивидуальная прокрутка панелей, закладки, расширенная вставка и подстановка паролей из Связки ключей.
-
-Реализованные сценарии и отличия от Linux-оригинала перечислены в [аудите совместимости](milestones/TILIX_UPSTREAM_COMPARISON.md).
 
 ## Разработка
 
@@ -52,8 +51,6 @@ TILIX_RUN_APPKIT_SMOKE=1 TILIX_TEST_DISPLAY=builtin swift test
 
 Если Xcode сообщает об отсутствии Metal Toolchain, установите компонент командой `xcodebuild -downloadComponent MetalToolchain`. Скрипты сборки могут выбрать SwiftPM native автоматически, если установленная версия SwiftPM его поддерживает. Исходники Tilix служат справочником для аудита и не нужны для сборки Milix.
 
-Подробнее об [архитектуре](PORT_PLAN.md), [модулях](MODULE_MAP.md) и [состоянии проекта](milestones/_STATUS.md).
-
 ## Лицензия и авторы
 
-Milix распространяется по [MPL‑2.0](LICENSE). Tilix для Linux создан Gerald Nunn и участниками проекта. Milix развивается независимо. Список авторов и использованных компонентов приведён в [CREDITS.md](CREDITS.md), условия использования значка и иконок — в [AppIcon.LICENSE](Resources/AppIcon.LICENSE).
+Автор порта Milix для macOS — [ZullaX](https://github.com/ZullaX). Tilix для Linux создан Gerald Nunn и участниками проекта. Milix распространяется по [MPL‑2.0](LICENSE). Список авторов и использованных компонентов приведён в [CREDITS.md](CREDITS.md), условия использования значка и иконок — в [AppIcon.LICENSE](Resources/AppIcon.LICENSE).
