@@ -51,6 +51,8 @@ TILIX_RUN_APPKIT_SMOKE=1 TILIX_TEST_DISPLAY=builtin swift test
 
 Если Xcode сообщает об отсутствии Metal Toolchain, установите компонент командой `xcodebuild -downloadComponent MetalToolchain`. Скрипты сборки могут выбрать SwiftPM native автоматически, если установленная версия SwiftPM его поддерживает. Исходники Tilix служат справочником для аудита и не нужны для сборки Milix.
 
+[Документация проекта](doc/README.md) включает карту архитектуры, сценарии отладки и проверку релиза.
+
 ## Лицензия и авторы
 
 Автор порта Milix для macOS — [ZullaX](https://github.com/ZullaX). Tilix для Linux создан Gerald Nunn и участниками проекта. Milix распространяется по [MPL‑2.0](LICENSE). Список авторов и использованных компонентов приведён в [CREDITS.md](CREDITS.md), условия использования значка и иконок — в [AppIcon.LICENSE](Resources/AppIcon.LICENSE).
