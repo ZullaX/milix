@@ -8,6 +8,7 @@ package enum SyncInputEvent {
     case raw(Data)
     case paste(String)
     case reset(clear: Bool)
+    case terminalNumber
 }
 
 package struct TerminalState: Equatable {

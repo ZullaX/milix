@@ -109,8 +109,8 @@ final class TerminalViewController: NSViewController {
     var overrideTitle: String? { didSet { updateTitle() } }
     var overrideCommand: String?
     var overrideBadge: String? { didSet { updateTitle() } }
-    var synchronizeInput = false
-    var synchronizeInputOverride = true
+    var synchronizeInput = false { didSet { updateSynchronizationButton() } }
+    var synchronizeInputOverride = true { didSet { updateSynchronizationButton() } }
     var isMaximized = false
     var terminalID = 1 { didSet { updateTitle() } }
     var isSingleTerminal = true { didSet { updateHeader() } }
@@ -195,6 +195,8 @@ final class TerminalViewController: NSViewController {
             engine.view.window?.makeFirstResponder(engine.view)
         }
         chrome.dragHeader.onRename = { [weak self] in self?.renameTerminal() }
+        chrome.synchronizeInputButton.target = self
+        chrome.synchronizeInputButton.action = #selector(toggleSynchronizationParticipation)
         chrome.menuButton.target = self
         chrome.menuButton.action = #selector(showActions(_:))
         chrome.closeButton.target = self
@@ -209,6 +211,7 @@ final class TerminalViewController: NSViewController {
         view = chrome
         updateScrollZoom()
         updateHeader()
+        updateSynchronizationButton()
         updateTitle()
         chrome.setStatus(exitMessage)
     }
@@ -499,6 +502,22 @@ final class TerminalViewController: NSViewController {
         chrome?.setHeader(visible: showsTerminalHeader, small: settings.terminalTitleStyle == .small)
     }
 
+    private func updateSynchronizationButton() {
+        guard let button = chrome?.synchronizeInputButton else { return }
+        button.isHidden = !synchronizeInput
+        button.state = synchronizeInputOverride ? .on : .off
+        button.contentTintColor = synchronizeInputOverride ? .controlAccentColor : .secondaryLabelColor
+        let label = UIStrings.text(synchronizeInputOverride
+            ? "Disable input synchronization for this terminal"
+            : "Enable input synchronization for this terminal")
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+    }
+
+    @objc private func toggleSynchronizationParticipation() {
+        perform(.syncInputOverride)
+    }
+
     private func updateFocus() {
         let focused = engine.view.window?.isKeyWindow == true && engine.view.window?.firstResponder === engine.view
         if focused && !hadFocus {
@@ -655,6 +674,7 @@ final class TerminalViewController: NSViewController {
         case let .raw(data): engine.feed(data)
         case let .paste(text): engine.pasteText(text)
         case let .reset(clear): engine.reset(clear: clear)
+        case .terminalNumber: engine.feed(String(terminalID))
         }
     }
 
@@ -713,7 +733,9 @@ final class TerminalViewController: NSViewController {
             if let window = engine.view.window {
                 BookmarkChooser.present(in: window) { [weak self] in
                     guard let self, !isReadOnly, isRunning else { return }
-                    engine.feed($0 + (settings.bookmarkIncludeReturn ? "\r" : ""))
+                    let command = $0 + (settings.bookmarkIncludeReturn ? "\r" : "")
+                    engine.feed(command)
+                    broadcast(.raw(Data(command.utf8)))
                 }
             }
         case .addBookmark:
@@ -722,7 +744,11 @@ final class TerminalViewController: NSViewController {
             if let window = engine.view.window, !isReadOnly, isRunning {
                 PasswordPicker.present(in: window) { [weak self] in self?.insertPassword($0) }
             }
-        case .insertNumber: if !isReadOnly { engine.feed(String(terminalID)) }
+        case .insertNumber:
+            if !isReadOnly {
+                engine.feed(String(terminalID))
+                broadcast(.terminalNumber)
+            }
         case .saveScrollback: saveScrollback()
         case .fileBrowser:
             if let localWorkingDirectory { NSWorkspace.shared.open(URL(fileURLWithPath: localWorkingDirectory, isDirectory: true)) }

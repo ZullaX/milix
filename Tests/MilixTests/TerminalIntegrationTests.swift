@@ -386,15 +386,41 @@ final class TerminalIntegrationTests: XCTestCase {
         let sync = try XCTUnwrap(appWindow.toolbarActionsMenu().items.first {
             $0.representedObject as? String == "session-synchronize-input"
         })
+        let thirdChrome = try XCTUnwrap(third.view as? TerminalChromeView)
+        let participation = thirdChrome.synchronizeInputButton
+        XCTAssertTrue(participation.isHidden)
         XCTAssertEqual(sync.state, .off)
         XCTAssertTrue(app.sendAction(try XCTUnwrap(sync.action), to: sync.target, from: sync))
         XCTAssertTrue(session.synchronizeInput)
-        third.synchronizeInputOverride = false
+        XCTAssertFalse(participation.isHidden)
+        XCTAssertEqual(participation.state, .on)
+        thirdChrome.layoutSubtreeIfNeeded()
+        let participationPoint = participation.convert(NSPoint(x: participation.bounds.midX, y: participation.bounds.midY),
+                                                       to: thirdChrome.dragHeader.superview)
+        XCTAssertTrue(thirdChrome.dragHeader.hitTest(participationPoint) === participation)
+        participation.performClick(nil)
+        XCTAssertFalse(third.synchronizeInputOverride)
+        XCTAssertEqual(participation.state, .off)
+        XCTAssertTrue(window.firstResponder === active.terminalView)
         let sharedOutput = folder.appendingPathComponent("synchronized")
         type("print -r -- $TILIX_ID >> '" + sharedOutput.path + "'")
         XCTAssertTrue(waitFor {
             let ids = (try? String(contentsOf: sharedOutput, encoding: .utf8))?.split(whereSeparator: \.isNewline).map(String.init)
             return ids?.count == 2 && Set(ids ?? []) == [first, second.uuid]
+        })
+        session.synchronizeInput = false
+        XCTAssertTrue(participation.isHidden)
+        session.synchronizeInput = true
+        XCTAssertEqual(participation.state, .off)
+        participation.performClick(nil)
+        XCTAssertTrue(third.synchronizeInputOverride)
+        let numberOutput = folder.appendingPathComponent("synchronized-numbers")
+        terminal.insertText("printf '%s\\n' ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        active.perform(.insertNumber)
+        type(" >> '\(numberOutput.path)'")
+        XCTAssertTrue(waitFor {
+            let numbers = (try? String(contentsOf: numberOutput, encoding: .utf8))?.split(whereSeparator: \.isNewline)
+            return numbers?.map(String.init).sorted() == ["1", "2", "3"]
         })
         session.synchronizeInput = false
         var opaqueProfile = profiles.createProfile(name: "Opaque")

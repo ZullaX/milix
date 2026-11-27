@@ -436,6 +436,7 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
     func feed(_ text: String) { feed(Data(text.utf8)) }
     func feed(_ data: Data) {
         guard !terminalView.readOnly else { return }
+        if terminalView.scrollOnInput { terminalView.scrollTo(row: Int.max) }
         terminalView.sendUTF8(Array(data)[...])
     }
 

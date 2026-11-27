@@ -68,7 +68,7 @@ extension TerminalViewController: NSMenuDelegate {
             menu.addItem(.separator())
             for item in headerMenu.items {
                 if let action = TerminalAction(rawValue: item.tag), item.action == #selector(performMenuAction(_:)),
-                   [.copy, .paste, .selectAll, .maximize, .close, .syncInputOverride].contains(action) { continue }
+                   [.copy, .paste, .selectAll, .maximize, .close].contains(action) { continue }
                 headerMenu.removeItem(item)
                 menu.addItem(item)
             }
@@ -103,7 +103,7 @@ extension TerminalViewController: NSMenuDelegate {
             [("Zoom In", .zoomIn), ("Zoom Out", .zoomOut), ("Actual Size", .zoomNormal),
              ("Reset", .reset), ("Reset and Clear", .resetAndClear), ("Save Scrollback…", .saveScrollback)],
             [("Scroll Up", .scrollUp), ("Scroll Down", .scrollDown), ("Page Up", .pageUp), ("Page Down", .pageDown)],
-            [("Read Only", .readOnly), ("Participate in Synchronized Input", .syncInputOverride), ("Monitor Silence", .monitorSilence), ("Cycle Title Style", .titleStyle), ("Show Column Guide", .toggleMargin),
+            [("Read Only", .readOnly), ("Monitor Silence", .monitorSilence), ("Cycle Title Style", .titleStyle), ("Show Column Guide", .toggleMargin),
              ("Maximize Terminal", .maximize), ("Edit Overrides…", .editOverrides), ("Detach Terminal", .detach), ("Close Terminal", .close)]
         ]
 
@@ -114,7 +114,6 @@ extension TerminalViewController: NSMenuDelegate {
                 item.isEnabled = action != .maximize || !isSingleTerminal
                 if action == .readOnly { item.state = isReadOnly ? .on : .off }
                 if action == .monitorSilence { item.state = monitorsSilence ? .on : .off }
-                if action == .syncInputOverride { item.state = synchronizeInputOverride ? .on : .off }
                 if action == .toggleMargin { item.state = marginEnabled ? .on : .off }
             }
         }

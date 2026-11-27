@@ -4,6 +4,7 @@ import MilixCore
 final class TerminalChromeView: NSView {
     let titleField = NSTextField(labelWithString: UIStrings.text("Terminal"))
     let bellIndicator = NSImageView()
+    let synchronizeInputButton = NSButton()
     let menuButton = NSButton()
     let closeButton = NSButton()
     let searchBar = SearchBarView(frame: NSRect(x: 0, y: 0, width: 800, height: 55))
@@ -94,12 +95,15 @@ final class TerminalChromeView: NSView {
         bellIndicator.isHidden = true
         menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "Terminal actions")
         closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close terminal")
-        for button in [menuButton, closeButton] {
+        synchronizeInputButton.setButtonType(.onOff)
+        synchronizeInputButton.isHidden = true
+        synchronizeInputButton.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)
+        for button in [synchronizeInputButton, menuButton, closeButton] {
             button.bezelStyle = .inline
             button.refusesFirstResponder = true
         }
 
-        [titleField, bellIndicator, menuButton, closeButton].forEach { dragHeader.addArrangedSubview($0) }
+        [titleField, bellIndicator, synchronizeInputButton, menuButton, closeButton].forEach { dragHeader.addArrangedSubview($0) }
         dragHeader.orientation = .horizontal
         dragHeader.distribution = .fill
         dragHeader.alignment = .centerY

@@ -344,3 +344,5 @@
 "Copy Link Address" = "Copy Link Address";
 "Copy as HTML" = "Copy as HTML";
 "Restore Terminal" = "Restore Terminal";
+"Enable input synchronization for this terminal" = "Enable input synchronization for this terminal";
+"Disable input synchronization for this terminal" = "Disable input synchronization for this terminal";

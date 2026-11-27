@@ -344,3 +344,5 @@
 "Copy Link Address" = "Копировать адрес ссылки";
 "Copy as HTML" = "Копировать как HTML";
 "Restore Terminal" = "Восстановить размер терминала";
+"Enable input synchronization for this terminal" = "Включить синхронизацию ввода для этого терминала";
+"Disable input synchronization for this terminal" = "Отключить синхронизацию ввода для этого терминала";
