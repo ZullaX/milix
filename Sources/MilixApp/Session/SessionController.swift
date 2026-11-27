@@ -396,10 +396,23 @@ final class SessionController: NSViewController, TerminalDelegate {
         let scale = min(size.width / snapshot.size.width, size.height / snapshot.size.height)
         let width = snapshot.size.width * scale
         let height = snapshot.size.height * scale
+        let target = NSRect(x: (size.width - width) / 2, y: (size.height - height) / 2,
+                            width: width, height: height)
         let image = NSImage(size: size)
         image.lockFocus()
-        snapshot.draw(in: NSRect(x: (size.width - width) / 2, y: (size.height - height) / 2,
-                                 width: width, height: height))
+        // SwiftTerm paints the default background on its layer. AppKit's cached drawing
+        // captures glyphs and explicit ANSI backgrounds but leaves that layer transparent.
+        for id in layoutView.paneFrames.keys {
+            guard let terminal = terminals[id]?.terminalView,
+                  let color = terminal.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)) else { continue }
+            let pane = terminal.convert(terminal.bounds, to: view)
+            let background = NSRect(x: target.minX + (pane.minX - view.bounds.minX) * scale,
+                                    y: target.minY + (view.bounds.maxY - pane.maxY) * scale,
+                                    width: pane.width * scale, height: pane.height * scale)
+            color.withAlphaComponent(1).setFill()
+            background.fill()
+        }
+        snapshot.draw(in: target)
         image.unlockFocus()
         thumbnail = image
     }

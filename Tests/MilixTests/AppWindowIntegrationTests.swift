@@ -27,7 +27,6 @@ final class AppWindowIntegrationTests: XCTestCase {
         settings.promptOnCloseProcess = true
         settings.windowSaveState = true
         let profiles = ProfileStore()
-        let id = profiles.defaultProfileID
         var decisions: [(Bool) -> Void] = []
         let controller = AppWindowController(profiles: profiles, settings: settings, preferredScreen: try AppKitSmokeDisplay.selected()) { _, _, _, decision in
             decisions.append(decision)
@@ -37,7 +36,12 @@ final class AppWindowIntegrationTests: XCTestCase {
         try AppKitSmokeDisplay.assertPlacement(window)
         let first = try XCTUnwrap(controller.activeSession)
         let firstTerminal = try XCTUnwrap(first.activeTerminal)
-        let second = controller.createSession(profileID: id, workingDirectory: folder.path)
+        var vivid = profiles.createProfile(name: "Vivid")
+        vivid.useThemeColors = false
+        vivid.backgroundColor = "#1a45ed"
+        vivid.backgroundTransparencyPercent = 35
+        try profiles.update(vivid, id: vivid.id)
+        let second = controller.createSession(profileID: vivid.id, workingDirectory: folder.path)
         XCTAssertEqual(controller.sessions.count, 2)
         XCTAssertTrue(controller.tabsVisible)
         XCTAssertFalse(controller.sidebarVisible)
@@ -69,6 +73,9 @@ final class AppWindowIntegrationTests: XCTestCase {
         XCTAssertEqual(launcher.state, .on)
         let sidebarTable = try XCTUnwrap(descendants(content, of: NSTableView.self).first)
         XCTAssertTrue(window.firstResponder === sidebarTable)
+        let selectedRow = try XCTUnwrap(sidebarTable.rowView(atRow: 0, makeIfNecessary: true))
+        XCTAssertTrue(selectedRow.isSelected)
+        XCTAssertEqual(selectedRow.interiorBackgroundStyle, .normal)
         content.layoutSubtreeIfNeeded()
         XCTAssertEqual(firstTerminal.terminalView.frame.size, terminalSize)
 
@@ -92,6 +99,17 @@ final class AppWindowIntegrationTests: XCTestCase {
         let secondImage = try XCTUnwrap(second.thumbnail)
         XCTAssertNotEqual(firstImage.size, .zero)
         XCTAssertFalse(firstImage === secondImage)
+        func containsColor(in image: NSImage, matching predicate: (NSColor) -> Bool) throws -> Bool {
+            let bitmap = try XCTUnwrap(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    if let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                       color.alphaComponent > 0.9, predicate(color) { return true }
+                }
+            }
+            return false
+        }
+        XCTAssertTrue(try containsColor(in: secondImage) { $0.blueComponent > 0.7 && $0.redComponent < 0.2 })
         for (row, image) in [firstImage, secondImage].enumerated() {
             let cell = try XCTUnwrap(sidebarTable.view(atColumn: 0, row: row, makeIfNecessary: true))
             let preview = try XCTUnwrap(descendants(cell, of: NSImageView.self).first)
@@ -99,7 +117,7 @@ final class AppWindowIntegrationTests: XCTestCase {
             XCTAssertGreaterThan(preview.frame.height, 40)
         }
         let inactiveInput = try XCTUnwrap(second.activeTerminal?.terminalView as? NSTextInputClient)
-        inactiveInput.insertText("printf 'sidebar preview updated\\n'\r",
+        inactiveInput.insertText("printf '\\033[48;2;232;27;24m             \\033[0m\\n'\r",
                                  replacementRange: NSRange(location: NSNotFound, length: 0))
         let refreshDeadline = Date().addingTimeInterval(2)
         while Date() < refreshDeadline && second.thumbnail === secondImage {
@@ -108,6 +126,7 @@ final class AppWindowIntegrationTests: XCTestCase {
         let refreshed = try XCTUnwrap(second.thumbnail)
         XCTAssertFalse(refreshed === secondImage)
         XCTAssertNotEqual(refreshed.tiffRepresentation, secondImage.tiffRepresentation)
+        XCTAssertTrue(try containsColor(in: refreshed) { $0.redComponent > 0.7 && $0.blueComponent < 0.25 })
         XCTAssertTrue(controller.activeSession === first)
         func sidebarKey(_ code: UInt16, _ characters: String) throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],

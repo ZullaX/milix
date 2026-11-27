@@ -18,6 +18,17 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }
     }
 
+    private final class SidebarRow: NSTableRowView {
+        override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
+        override func drawSelection(in dirtyRect: NSRect) {
+            let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 2), xRadius: 4, yRadius: 4)
+            NSColor.systemGray.setStroke()
+            outline.lineWidth = 1
+            outline.stroke()
+        }
+    }
+
     private final class SessionCell: NSTableCellView {
         private let title = NSTextField(labelWithString: "")
         let preview = NSImageView()
@@ -123,6 +134,10 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        SidebarRow()
+    }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard items.indices.contains(row) else { return nil }
