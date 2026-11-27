@@ -8,7 +8,9 @@ let package = Package(
     products: [
         .executable(name: "Milix", targets: ["Milix"])
     ],
-    dependencies: [],
+    dependencies: [
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.19.0")
+    ],
     targets: [
         .target(
             name: "MilixCore",
@@ -17,15 +19,17 @@ let package = Package(
         ),
         .executableTarget(
             name: "Milix",
-            dependencies: ["MilixCore"],
+            dependencies: ["MilixCore", "SwiftTerm"],
             path: "Sources/MilixApp",
             resources: [
-                .copy("Resources/Icons")
-            ]
+                .copy("Resources/Icons"),
+                .process("Resources/Localization")
+            ],
+            linkerSettings: [.linkedLibrary("iconv")]
         ),
         .testTarget(
             name: "MilixTests",
-            dependencies: ["MilixCore"],
+            dependencies: ["MilixCore", "Milix"],
             path: "Tests/MilixTests"
         )
     ]

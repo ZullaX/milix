@@ -8,13 +8,13 @@ import Foundation
 /// Replaces known `${name}` placeholders with values from `values` dictionary.
 /// Unknown variables are left untouched (e.g. `${foo}` remains `${foo}`).
 /// If no variables are present, the template is returned as-is.
-enum TitleFormatter {
+package enum TitleFormatter {
     /// Expands all `${key}` placeholders in `template` using `values`.
     /// - Parameters:
     ///   - template: A string containing zero or more `${name}` placeholders.
     ///   - values: A dictionary mapping variable names to their replacement strings.
     /// - Returns: The template with known variables substituted; unknown ones preserved.
-    static func expand(_ template: String, values: [String: String]) -> String {
+    package static func expand(_ template: String, values: [String: String]) -> String {
         var result = template
 
         // Phase 1: Replace ${name} patterns

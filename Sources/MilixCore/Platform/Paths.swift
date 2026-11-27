@@ -64,8 +64,8 @@ enum Paths {
     /// Falls back to an empty (invalid) URL if resource bundle is not found.
     static var bundledSchemes: URL {
         #if SWIFT_PACKAGE
-        // In SPM test target, Bundle.module points to MilixCore resources
-        guard let resourceURL = Bundle.module.resourceURL else {
+        let packaged = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent("Milix_MilixCore.bundle")) }
+        guard let resourceURL = (packaged ?? .module).resourceURL else {
             return URL(fileURLWithPath: "", isDirectory: false)
         }
         return resourceURL.appendingPathComponent("schemes", isDirectory: true)

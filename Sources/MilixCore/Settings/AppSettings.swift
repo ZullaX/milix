@@ -8,24 +8,24 @@ import os
 // MARK: - Notification Name
 
 extension Notification.Name {
-    static let tilixSettingsChanged = Notification.Name("tilixSettingsChanged")
+    package static let tilixSettingsChanged = Notification.Name("tilixSettingsChanged")
 }
 
 // MARK: - AppSettings
 
 /// Facade over UserDefaults for global Tilix settings.
 /// Mirrors `com.gexperts.Tilix.Settings` gschema.
-final class AppSettings {
-    static let shared = AppSettings()
+package final class AppSettings {
+    package static let shared = AppSettings()
 
     private let logger = Logger(subsystem: "io.github.milix.Milix", category: "AppSettings")
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults? = nil) {
+    package init(defaults: UserDefaults? = nil) {
         if let defaults {
             self.defaults = defaults
         } else {
-            self.defaults = UserDefaults(suiteName: Constants.applicationID)!
+            self.defaults = UserDefaults(suiteName: Constants.applicationID) ?? .standard
         }
     }
 
@@ -39,21 +39,26 @@ final class AppSettings {
 
     // MARK: window-state
 
-    var windowState: Int {
+    package var windowState: Int {
         get { defaults.integer(forKey: key(for: .windowState)) }
         set { defaults.set(newValue, forKey: key(for: .windowState)); notify(.windowState) }
     }
 
     // MARK: window-save-state
 
-    var windowSaveState: Bool {
+    package var windowSaveState: Bool {
         get { defaults.bool(forKey: key(for: .windowSaveState)) }
         set { defaults.set(newValue, forKey: key(for: .windowSaveState)); notify(.windowSaveState) }
     }
 
+    package var savedWindowFrame: String? {
+        get { defaults.string(forKey: "tilix.window-frame") }
+        set { defaults.set(newValue, forKey: "tilix.window-frame") }
+    }
+
     // MARK: window-style
 
-    var windowStyle: WindowStyle {
+    package var windowStyle: WindowStyle {
         get {
             let raw = defaults.string(forKey: key(for: .windowStyle)) ?? "normal"
             return WindowStyle(rawValue: raw) ?? .normal
@@ -63,63 +68,63 @@ final class AppSettings {
 
     // MARK: app-title
 
-    var appTitle: String {
+    package var appTitle: String {
         get { defaults.string(forKey: key(for: .appTitle)) ?? "${appName}: ${sessionName}" }
         set { defaults.set(newValue, forKey: key(for: .appTitle)); notify(.appTitle) }
     }
 
     // MARK: auto-hide-mouse
 
-    var autoHideMouse: Bool {
+    package var autoHideMouse: Bool {
         get { defaults.bool(forKey: key(for: .autoHideMouse)) }
         set { defaults.set(newValue, forKey: key(for: .autoHideMouse)); notify(.autoHideMouse) }
     }
 
     // MARK: prompt-on-new-session
 
-    var promptOnNewSession: Bool {
+    package var promptOnNewSession: Bool {
         get { defaults.bool(forKey: key(for: .promptOnNewSession)) }
         set { defaults.set(newValue, forKey: key(for: .promptOnNewSession)); notify(.promptOnNewSession) }
     }
 
     // MARK: prompt-on-close
 
-    var promptOnClose: Bool {
+    package var promptOnClose: Bool {
         get { defaults.bool(forKey: key(for: .promptOnClose)) }
         set { defaults.set(newValue, forKey: key(for: .promptOnClose)); notify(.promptOnClose) }
     }
 
     // MARK: prompt-on-close-process
 
-    var promptOnCloseProcess: Bool {
+    package var promptOnCloseProcess: Bool {
         get { defaults.bool(forKey: key(for: .promptOnCloseProcess)) }
         set { defaults.set(newValue, forKey: key(for: .promptOnCloseProcess)); notify(.promptOnCloseProcess) }
     }
 
     // MARK: prompt-on-delete-profile
 
-    var promptOnDeleteProfile: Bool {
+    package var promptOnDeleteProfile: Bool {
         get { defaults.bool(forKey: key(for: .promptOnDeleteProfile)) }
         set { defaults.set(newValue, forKey: key(for: .promptOnDeleteProfile)); notify(.promptOnDeleteProfile) }
     }
 
     // MARK: session-name
 
-    var sessionName: String {
+    package var sessionName: String {
         get { defaults.string(forKey: key(for: .sessionName)) ?? "${title}" }
         set { defaults.set(newValue, forKey: key(for: .sessionName)); notify(.sessionName) }
     }
 
     // MARK: enable-transparency
 
-    var enableTransparency: Bool {
+    package var enableTransparency: Bool {
         get { defaults.bool(forKey: key(for: .enableTransparency)) }
         set { defaults.set(newValue, forKey: key(for: .enableTransparency)); notify(.enableTransparency) }
     }
 
     // MARK: terminal-title-style
 
-    var terminalTitleStyle: TerminalTitle {
+    package var terminalTitleStyle: TerminalTitle {
         get {
             let raw = defaults.string(forKey: key(for: .terminalTitleStyle)) ?? "normal"
             return TerminalTitle(rawValue: raw) ?? .normal
@@ -129,35 +134,35 @@ final class AppSettings {
 
     // MARK: terminal-title-show-when-single
 
-    var terminalTitleShowWhenSingle: Bool {
+    package var terminalTitleShowWhenSingle: Bool {
         get { defaults.bool(forKey: key(for: .terminalTitleShowWhenSingle)) }
         set { defaults.set(newValue, forKey: key(for: .terminalTitleShowWhenSingle)); notify(.terminalTitleShowWhenSingle) }
     }
 
     // MARK: enable-wide-handle
 
-    var enableWideHandle: Bool {
+    package var enableWideHandle: Bool {
         get { defaults.bool(forKey: key(for: .enableWideHandle)) }
         set { defaults.set(newValue, forKey: key(for: .enableWideHandle)); notify(.enableWideHandle) }
     }
 
     // MARK: close-with-last-session
 
-    var closeWithLastSession: Bool {
+    package var closeWithLastSession: Bool {
         get { defaults.bool(forKey: key(for: .closeWithLastSession)) }
         set { defaults.set(newValue, forKey: key(for: .closeWithLastSession)); notify(.closeWithLastSession) }
     }
 
     // MARK: use-overlay-scrollbar
 
-    var useOverlayScrollbar: Bool {
+    package var useOverlayScrollbar: Bool {
         get { defaults.bool(forKey: key(for: .useOverlayScrollbar)) }
         set { defaults.set(newValue, forKey: key(for: .useOverlayScrollbar)); notify(.useOverlayScrollbar) }
     }
 
     // MARK: theme-variant
 
-    var themeVariant: ThemeVariant {
+    package var themeVariant: ThemeVariant {
         get {
             let raw = defaults.string(forKey: key(for: .themeVariant)) ?? "system"
             return ThemeVariant(rawValue: raw) ?? .system
@@ -167,7 +172,7 @@ final class AppSettings {
 
     // MARK: new-instance-mode
 
-    var newInstanceMode: NewInstanceMode {
+    package var newInstanceMode: NewInstanceMode {
         get {
             let raw = defaults.string(forKey: key(for: .newInstanceMode)) ?? "new-window"
             return NewInstanceMode(rawValue: raw) ?? .newWindow
@@ -177,140 +182,140 @@ final class AppSettings {
 
     // MARK: notify-on-process-complete
 
-    var notifyOnProcessComplete: Bool {
+    package var notifyOnProcessComplete: Bool {
         get { defaults.bool(forKey: key(for: .notifyOnProcessComplete)) }
         set { defaults.set(newValue, forKey: key(for: .notifyOnProcessComplete)); notify(.notifyOnProcessComplete) }
     }
 
     // MARK: menu-accelerator-enabled
 
-    var menuAcceleratorEnabled: Bool {
+    package var menuAcceleratorEnabled: Bool {
         get { defaults.bool(forKey: key(for: .menuAcceleratorEnabled)) }
         set { defaults.set(newValue, forKey: key(for: .menuAcceleratorEnabled)); notify(.menuAcceleratorEnabled) }
     }
 
     // MARK: middle-click-close
 
-    var middleClickClose: Bool {
+    package var middleClickClose: Bool {
         get { defaults.bool(forKey: key(for: .middleClickClose)) }
         set { defaults.set(newValue, forKey: key(for: .middleClickClose)); notify(.middleClickClose) }
     }
 
     // MARK: control-scroll-zoom
 
-    var controlScrollZoom: Bool {
+    package var controlScrollZoom: Bool {
         get { defaults.bool(forKey: key(for: .controlScrollZoom)) }
         set { defaults.set(newValue, forKey: key(for: .controlScrollZoom)); notify(.controlScrollZoom) }
     }
 
     // MARK: accelerators-enabled
 
-    var acceleratorsEnabled: Bool {
+    package var acceleratorsEnabled: Bool {
         get { defaults.bool(forKey: key(for: .acceleratorsEnabled)) }
         set { defaults.set(newValue, forKey: key(for: .acceleratorsEnabled)); notify(.acceleratorsEnabled) }
     }
 
     // MARK: unsafe-paste-alert
 
-    var unsafePasteAlert: Bool {
+    package var unsafePasteAlert: Bool {
         get { defaults.bool(forKey: key(for: .unsafePasteAlert)) }
         set { defaults.set(newValue, forKey: key(for: .unsafePasteAlert)); notify(.unsafePasteAlert) }
     }
 
     // MARK: paste-strip-first-char
 
-    var pasteStripFirstChar: Bool {
+    package var pasteStripFirstChar: Bool {
         get { defaults.bool(forKey: key(for: .pasteStripFirstChar)) }
         set { defaults.set(newValue, forKey: key(for: .pasteStripFirstChar)); notify(.pasteStripFirstChar) }
     }
 
     // MARK: paste-strip-trailing-whitespace
 
-    var pasteStripTrailingWhitespace: Bool {
+    package var pasteStripTrailingWhitespace: Bool {
         get { defaults.bool(forKey: key(for: .pasteStripTrailingWhitespace)) }
         set { defaults.set(newValue, forKey: key(for: .pasteStripTrailingWhitespace)); notify(.pasteStripTrailingWhitespace) }
     }
 
     // MARK: paste-advanced-default
 
-    var pasteAdvancedDefault: Bool {
+    package var pasteAdvancedDefault: Bool {
         get { defaults.bool(forKey: key(for: .pasteAdvancedDefault)) }
         set { defaults.set(newValue, forKey: key(for: .pasteAdvancedDefault)); notify(.pasteAdvancedDefault) }
     }
 
     // MARK: copy-on-select
 
-    var copyOnSelect: Bool {
+    package var copyOnSelect: Bool {
         get { defaults.bool(forKey: key(for: .copyOnSelect)) }
         set { defaults.set(newValue, forKey: key(for: .copyOnSelect)); notify(.copyOnSelect) }
     }
 
     // MARK: search-default-match-case
 
-    var searchDefaultMatchCase: Bool {
+    package var searchDefaultMatchCase: Bool {
         get { defaults.bool(forKey: key(for: .searchDefaultMatchCase)) }
         set { defaults.set(newValue, forKey: key(for: .searchDefaultMatchCase)); notify(.searchDefaultMatchCase) }
     }
 
     // MARK: search-default-match-entire-word
 
-    var searchDefaultMatchEntireWord: Bool {
+    package var searchDefaultMatchEntireWord: Bool {
         get { defaults.bool(forKey: key(for: .searchDefaultMatchEntireWord)) }
         set { defaults.set(newValue, forKey: key(for: .searchDefaultMatchEntireWord)); notify(.searchDefaultMatchEntireWord) }
     }
 
     // MARK: search-default-match-as-regex
 
-    var searchDefaultMatchAsRegex: Bool {
+    package var searchDefaultMatchAsRegex: Bool {
         get { defaults.bool(forKey: key(for: .searchDefaultMatchAsRegex)) }
         set { defaults.set(newValue, forKey: key(for: .searchDefaultMatchAsRegex)); notify(.searchDefaultMatchAsRegex) }
     }
 
     // MARK: always-use-regex-in-search
 
-    var alwaysUseRegexInSearch: Bool {
+    package var alwaysUseRegexInSearch: Bool {
         get { defaults.bool(forKey: key(for: .alwaysUseRegexInSearch)) }
         set { defaults.set(newValue, forKey: key(for: .alwaysUseRegexInSearch)); notify(.alwaysUseRegexInSearch) }
     }
 
     // MARK: search-default-wrap-around
 
-    var searchDefaultWrapAround: Bool {
+    package var searchDefaultWrapAround: Bool {
         get { defaults.bool(forKey: key(for: .searchDefaultWrapAround)) }
         set { defaults.set(newValue, forKey: key(for: .searchDefaultWrapAround)); notify(.searchDefaultWrapAround) }
     }
 
     // MARK: encodings
 
-    var encodings: [String] {
+    package var encodings: [String] {
         get { defaults.array(forKey: key(for: .encodings)) as? [String] ?? ["UTF-8"] }
         set { defaults.set(newValue, forKey: key(for: .encodings)); notify(.encodings) }
     }
 
     // MARK: warn-vte-config-issue
 
-    var warnVteConfigIssue: Bool {
+    package var warnVteConfigIssue: Bool {
         get { defaults.bool(forKey: key(for: .warnVteConfigIssue)) }
         set { defaults.set(newValue, forKey: key(for: .warnVteConfigIssue)); notify(.warnVteConfigIssue) }
     }
 
     // MARK: focus-follow-mouse
 
-    var focusFollowMouse: Bool {
+    package var focusFollowMouse: Bool {
         get { defaults.bool(forKey: key(for: .focusFollowMouse)) }
         set { defaults.set(newValue, forKey: key(for: .focusFollowMouse)); notify(.focusFollowMouse) }
     }
 
     // MARK: background-image
 
-    var backgroundImage: String {
+    package var backgroundImage: String {
         get { defaults.string(forKey: key(for: .backgroundImage)) ?? "" }
         set { defaults.set(newValue, forKey: key(for: .backgroundImage)); notify(.backgroundImage) }
     }
 
     // MARK: background-image-mode
 
-    var backgroundImageMode: BackgroundImageMode {
+    package var backgroundImageMode: BackgroundImageMode {
         get {
             let raw = defaults.string(forKey: key(for: .backgroundImageMode)) ?? "scale"
             return BackgroundImageMode(rawValue: raw) ?? .scale
@@ -320,7 +325,7 @@ final class AppSettings {
 
     // MARK: background-image-scale
 
-    var backgroundImageScale: BackgroundImageScale {
+    package var backgroundImageScale: BackgroundImageScale {
         get {
             let raw = defaults.string(forKey: key(for: .backgroundImageScale)) ?? "bilinear"
             return BackgroundImageScale(rawValue: raw) ?? .bilinear
@@ -330,77 +335,91 @@ final class AppSettings {
 
     // MARK: password-include-return
 
-    var passwordIncludeReturn: Bool {
+    package var passwordIncludeReturn: Bool {
         get { defaults.bool(forKey: key(for: .passwordIncludeReturn)) }
         set { defaults.set(newValue, forKey: key(for: .passwordIncludeReturn)); notify(.passwordIncludeReturn) }
     }
 
     // MARK: bookmark-include-return
 
-    var bookmarkIncludeReturn: Bool {
+    package var bookmarkIncludeReturn: Bool {
         get { defaults.bool(forKey: key(for: .bookmarkIncludeReturn)) }
         set { defaults.set(newValue, forKey: key(for: .bookmarkIncludeReturn)); notify(.bookmarkIncludeReturn) }
     }
 
     // MARK: sidebar-on-right
 
-    var sidebarOnRight: Bool {
+    package var sidebarOnRight: Bool {
         get { defaults.bool(forKey: key(for: .sidebarOnRight)) }
         set { defaults.set(newValue, forKey: key(for: .sidebarOnRight)); notify(.sidebarOnRight) }
     }
 
     // MARK: quake-height-percent
 
-    var quakeHeightPercent: Int {
+    package var quakeGlobalHotkey: String {
+        get { defaults.string(forKey: AppSettingKey.quakeGlobalHotkey.rawValue) ?? "<Ctrl>grave" }
+        set { defaults.set(newValue, forKey: AppSettingKey.quakeGlobalHotkey.rawValue); notify(.quakeGlobalHotkey) }
+    }
+
+    package var quakeHotkeyError: String? {
+        didSet { if oldValue != quakeHotkeyError { notify(.quakeHotkeyStatus) } }
+    }
+
+    package var quakeHeightPercent: Int {
         get { defaults.integer(forKey: key(for: .quakeHeightPercent)) }
         set { defaults.set(newValue, forKey: key(for: .quakeHeightPercent)); notify(.quakeHeightPercent) }
     }
 
     // MARK: quake-width-percent
 
-    var quakeWidthPercent: Int {
+    package var quakeWidthPercent: Int {
         get { defaults.integer(forKey: key(for: .quakeWidthPercent)) }
         set { defaults.set(newValue, forKey: key(for: .quakeWidthPercent)); notify(.quakeWidthPercent) }
     }
 
     // MARK: quake-active-monitor
 
-    var quakeActiveMonitor: Bool {
+    package var quakeActiveMonitor: Bool {
         get { defaults.bool(forKey: key(for: .quakeActiveMonitor)) }
         set { defaults.set(newValue, forKey: key(for: .quakeActiveMonitor)); notify(.quakeActiveMonitor) }
     }
 
     // MARK: quake-specific-monitor
 
-    var quakeSpecificMonitor: Int {
+    package var quakeSpecificMonitor: Int {
         get { defaults.integer(forKey: key(for: .quakeSpecificMonitor)) }
         set { defaults.set(newValue, forKey: key(for: .quakeSpecificMonitor)); notify(.quakeSpecificMonitor) }
     }
 
     // MARK: quake-show-on-all-workspaces
 
-    var quakeShowOnAllWorkspaces: Bool {
+    package var quakeShowOnAllWorkspaces: Bool {
         get { defaults.bool(forKey: key(for: .quakeShowOnAllWorkspaces)) }
         set { defaults.set(newValue, forKey: key(for: .quakeShowOnAllWorkspaces)); notify(.quakeShowOnAllWorkspaces) }
     }
 
     // MARK: quake-hide-lose-focus
 
-    var quakeHideLoseFocus: Bool {
+    package var quakeDisableAnimation: Bool {
+        get { defaults.bool(forKey: "quake-disable-animation") }
+        set { defaults.set(newValue, forKey: "quake-disable-animation"); notify(.quakeDisableAnimation) }
+    }
+
+    package var quakeHideLoseFocus: Bool {
         get { defaults.bool(forKey: key(for: .quakeHideLoseFocus)) }
         set { defaults.set(newValue, forKey: key(for: .quakeHideLoseFocus)); notify(.quakeHideLoseFocus) }
     }
 
     // MARK: quake-hide-lose-focus-delay
 
-    var quakeHideLoseFocusDelay: Int {
+    package var quakeHideLoseFocusDelay: Int {
         get { defaults.integer(forKey: key(for: .quakeHideLoseFocusDelay)) }
         set { defaults.set(newValue, forKey: key(for: .quakeHideLoseFocusDelay)); notify(.quakeHideLoseFocusDelay) }
     }
 
     // MARK: quake-alignment
 
-    var quakeAlignment: Alignment {
+    package var quakeAlignment: Alignment {
         get {
             let raw = defaults.string(forKey: key(for: .quakeAlignment)) ?? "center"
             return Alignment(rawValue: raw) ?? .center
@@ -410,14 +429,14 @@ final class AppSettings {
 
     // MARK: quake-hide-headerbar
 
-    var quakeHideHeaderbar: Bool {
+    package var quakeHideHeaderbar: Bool {
         get { defaults.bool(forKey: key(for: .quakeHideHeaderbar)) }
         set { defaults.set(newValue, forKey: key(for: .quakeHideHeaderbar)); notify(.quakeHideHeaderbar) }
     }
 
     // MARK: quake-tab-position
 
-    var quakeTabPosition: Position {
+    package var quakeTabPosition: Position {
         get {
             let raw = defaults.string(forKey: key(for: .quakeTabPosition)) ?? "top"
             return Position(rawValue: raw) ?? .top
@@ -427,14 +446,14 @@ final class AppSettings {
 
     // MARK: quake-keep-on-top
 
-    var quakeKeepOnTop: Bool {
+    package var quakeKeepOnTop: Bool {
         get { defaults.bool(forKey: key(for: .quakeKeepOnTop)) }
         set { defaults.set(newValue, forKey: key(for: .quakeKeepOnTop)); notify(.quakeKeepOnTop) }
     }
 
     // MARK: quake-window-position
 
-    var quakeWindowPosition: QuakePosition {
+    package var quakeWindowPosition: QuakePosition {
         get {
             let raw = defaults.string(forKey: key(for: .quakeWindowPosition)) ?? "top"
             return QuakePosition(rawValue: raw) ?? .top
@@ -444,91 +463,91 @@ final class AppSettings {
 
     // MARK: advanced-paste-replace-tabs
 
-    var advancedPasteReplaceTabs: Bool {
+    package var advancedPasteReplaceTabs: Bool {
         get { defaults.bool(forKey: key(for: .advancedPasteReplaceTabs)) }
         set { defaults.set(newValue, forKey: key(for: .advancedPasteReplaceTabs)); notify(.advancedPasteReplaceTabs) }
     }
 
     // MARK: advanced-paste-space-count
 
-    var advancedPasteSpaceCount: Int {
+    package var advancedPasteSpaceCount: Int {
         get { defaults.integer(forKey: key(for: .advancedPasteSpaceCount)) }
         set { defaults.set(newValue, forKey: key(for: .advancedPasteSpaceCount)); notify(.advancedPasteSpaceCount) }
     }
 
     // MARK: advanced-paste-replace-crlf
 
-    var advancedPasteReplaceCrlf: Bool {
+    package var advancedPasteReplaceCrlf: Bool {
         get { defaults.bool(forKey: key(for: .advancedPasteReplaceCrlf)) }
         set { defaults.set(newValue, forKey: key(for: .advancedPasteReplaceCrlf)); notify(.advancedPasteReplaceCrlf) }
     }
 
     // MARK: recent-session-files
 
-    var recentSessionFiles: [String] {
+    package var recentSessionFiles: [String] {
         get { defaults.array(forKey: key(for: .recentSessionFiles)) as? [String] ?? [] }
         set { defaults.set(newValue, forKey: key(for: .recentSessionFiles)); notify(.recentSessionFiles) }
     }
 
     // MARK: set-proxy-env
 
-    var setProxyEnv: Bool {
+    package var setProxyEnv: Bool {
         get { defaults.bool(forKey: key(for: .setProxyEnv)) }
         set { defaults.set(newValue, forKey: key(for: .setProxyEnv)); notify(.setProxyEnv) }
     }
 
     // MARK: control-click-titlebar
 
-    var controlClickTitlebar: Bool {
+    package var controlClickTitlebar: Bool {
         get { defaults.bool(forKey: key(for: .controlClickTitlebar)) }
         set { defaults.set(newValue, forKey: key(for: .controlClickTitlebar)); notify(.controlClickTitlebar) }
     }
 
     // MARK: process-monitor
 
-    var processMonitor: Bool {
+    package var processMonitor: Bool {
         get { defaults.bool(forKey: key(for: .processMonitor)) }
         set { defaults.set(newValue, forKey: key(for: .processMonitor)); notify(.processMonitor) }
     }
 
     // MARK: custom-hyperlinks
 
-    var customHyperlinks: [String] {
+    package var customHyperlinks: [String] {
         get { defaults.array(forKey: key(for: .customHyperlinks)) as? [String] ?? [] }
         set { defaults.set(newValue, forKey: key(for: .customHyperlinks)); notify(.customHyperlinks) }
     }
 
     // MARK: triggers
 
-    var triggers: [String] {
+    package var triggers: [String] {
         get { defaults.array(forKey: key(for: .triggers)) as? [String] ?? [] }
         set { defaults.set(newValue, forKey: key(for: .triggers)); notify(.triggers) }
     }
 
     // MARK: triggers-lines
 
-    var triggersLines: Int {
+    package var triggersLines: Int {
         get { defaults.integer(forKey: key(for: .triggersLines)) }
         set { defaults.set(newValue, forKey: key(for: .triggersLines)); notify(.triggersLines) }
     }
 
     // MARK: trigger-unlimit-lines
 
-    var triggerUnlimitLines: Bool {
+    package var triggerUnlimitLines: Bool {
         get { defaults.bool(forKey: key(for: .triggerUnlimitLines)) }
         set { defaults.set(newValue, forKey: key(for: .triggerUnlimitLines)); notify(.triggerUnlimitLines) }
     }
 
     // MARK: use-tabs
 
-    var useTabs: Bool {
+    package var useTabs: Bool {
         get { defaults.bool(forKey: key(for: .useTabs)) }
         set { defaults.set(newValue, forKey: key(for: .useTabs)); notify(.useTabs) }
     }
 
     // MARK: tab-position
 
-    var tabPosition: Position {
+    package var tabPosition: Position {
         get {
             let raw = defaults.string(forKey: key(for: .tabPosition)) ?? "top"
             return Position(rawValue: raw) ?? .top
@@ -552,7 +571,7 @@ final class AppSettings {
     // MARK: - registerDefaults
 
     /// Registers default values from gschema `com.gexperts.Tilix.Settings` into UserDefaults.
-    func registerDefaults() {
+    package func registerDefaults() {
         let defaultsDict: [String: Any] = [
             // window-state: Int
             key(for: .windowState): 0,

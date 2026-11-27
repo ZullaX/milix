@@ -1,0 +1,102 @@
+import AppKit
+import MilixCore
+
+final class SearchBarView: NSView, NSSearchFieldDelegate {
+    private let field = NSSearchField()
+    private let matchCase = NSButton(checkboxWithTitle: UIStrings.text("Case"), target: nil, action: nil)
+    private let wholeWord = NSButton(checkboxWithTitle: UIStrings.text("Word"), target: nil, action: nil)
+    private let regex = NSButton(checkboxWithTitle: UIStrings.text("Regex"), target: nil, action: nil)
+    private let wrap = NSButton(checkboxWithTitle: UIStrings.text("Wrap"), target: nil, action: nil)
+    private let status = NSTextField(labelWithString: "")
+    var onSearch: ((TerminalSearchQuery) -> Bool)?
+    var onDismiss: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        field.placeholderString = UIStrings.text("Find in terminal")
+        field.delegate = self
+        field.target = self
+        field.action = #selector(next)
+        field.sendsSearchStringImmediately = false
+        field.sendsWholeSearchString = true
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let previous = makeButton("chevron.up", label: UIStrings.text("Previous match"), action: #selector(previous))
+        let next = makeButton("chevron.down", label: UIStrings.text("Next match"), action: #selector(next))
+        let close = makeButton("xmark", label: UIStrings.text("Close find bar"), action: #selector(dismiss))
+        let entry = NSStackView(views: [field, previous, next, close])
+        entry.orientation = .horizontal
+        let options = NSStackView(views: [matchCase, wholeWord, regex, wrap, status])
+        options.orientation = .horizontal
+        status.textColor = .secondaryLabelColor
+        status.lineBreakMode = .byTruncatingTail
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let rows = NSStackView(views: [entry, options])
+        rows.orientation = .vertical
+        rows.alignment = .width
+        rows.spacing = 4
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rows)
+        NSLayoutConstraint.activate([
+            rows.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            rows.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5)
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    var ownsFieldEditor: Bool { field.currentEditor() != nil && window?.firstResponder === field.currentEditor() }
+
+    func show(settings: AppSettings) {
+        if isHidden {
+            matchCase.state = settings.searchDefaultMatchCase ? .on : .off
+            wholeWord.state = settings.searchDefaultMatchEntireWord ? .on : .off
+            regex.state = settings.alwaysUseRegexInSearch || settings.searchDefaultMatchAsRegex ? .on : .off
+            regex.isEnabled = !settings.alwaysUseRegexInSearch
+            wrap.state = settings.searchDefaultWrapAround ? .on : .off
+            status.stringValue = ""
+            isHidden = false
+        }
+        window?.makeFirstResponder(field)
+        field.selectText(nil)
+    }
+
+    func perform(_ direction: SearchDirection) {
+        let term = field.stringValue
+        guard !term.isEmpty else { status.stringValue = ""; return }
+        var mode: SearchMatchMode = []
+        if matchCase.state == .on { mode.insert(.caseSensitive) }
+        if wholeWord.state == .on { mode.insert(.wholeWord) }
+        if regex.state == .on {
+            guard (try? NSRegularExpression(pattern: term)) != nil else {
+                status.stringValue = UIStrings.text("Invalid expression")
+                return
+            }
+            mode.insert(.regularExpression)
+        }
+        let query = TerminalSearchQuery(text: term, matchMode: mode, direction: direction, wrapAround: wrap.state == .on)
+        status.stringValue = onSearch?(query) == true ? "" : UIStrings.text("No further match")
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) { dismiss(); return true }
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            perform(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? .backward : .forward)
+            return true
+        }
+        return false
+    }
+
+    private func makeButton(_ symbol: String, label: String, action: Selector) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage(),
+                              target: self, action: action)
+        button.bezelStyle = .inline
+        button.toolTip = label
+        return button
+    }
+
+    @objc private func next() { perform(.forward) }
+    @objc private func previous() { perform(.backward) }
+    @objc private func dismiss() { isHidden = true; onDismiss?() }
+}

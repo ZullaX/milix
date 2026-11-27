@@ -62,17 +62,19 @@ public struct TerminalColor: Sendable {
 // MARK: - TerminalColorPalette
 
 /// A terminal color palette with standard foreground, background, cursor,
-/// bold, 16 ANSI palette entries, and an optional highlight color.
+/// bold, 16 ANSI palette entries, and optional selection colors.
 ///
 /// Default ANSI palette matches the ECMA-40 / VTE palette.
 public struct TerminalColorPalette: Sendable {
 
     public var foreground: TerminalColor
     public var background: TerminalColor
+    public var cursorText: TerminalColor?
     public var cursor: TerminalColor
     public var bold: TerminalColor
     public var palette: [TerminalColor]
     public var highlight: TerminalColor?
+    public var highlightText: TerminalColor?
 
     // MARK: - Default Palette
 
@@ -106,35 +108,41 @@ public struct TerminalColorPalette: Sendable {
         foreground: TerminalColor? = nil,
         background: TerminalColor? = nil,
         cursor: TerminalColor? = nil,
+        cursorText: TerminalColor? = nil,
         bold: TerminalColor? = nil,
         palette: [TerminalColor]? = nil,
-        highlight: TerminalColor? = nil
+        highlight: TerminalColor? = nil,
+        highlightText: TerminalColor? = nil
     ) {
         self.foreground = foreground ?? TerminalColor(r: 1.0, g: 1.0, b: 1.0)
         self.background = background ?? TerminalColor(r: 0.0, g: 0.0, b: 0.0)
+        self.cursorText = cursorText
         self.cursor = cursor ?? TerminalColor(r: 1.0, g: 1.0, b: 1.0)
         self.bold = bold ?? TerminalColor(r: 1.0, g: 1.0, b: 1.0)
         self.palette = palette ?? Self.defaultPalette
         self.highlight = highlight
+        self.highlightText = highlightText
     }
 
     /// Creates a palette entirely from hex strings.
     ///
     /// Any hex that fails to parse falls back to the default value for that slot.
-    public init(fromHex foreground: String? = nil,
+    public init(fromHex foreground: String?,
                 background: String? = nil,
                 cursor: String? = nil,
                 bold: String? = nil,
                 palette: [String]? = nil,
-                highlight: String? = nil)
+                highlight: String? = nil,
+                highlightText: String? = nil)
     {
         self.init(
-            foreground: foreground.map { TerminalColor(hex: $0) },
-            background: background.map { TerminalColor(hex: $0) },
-            cursor: cursor.map { TerminalColor(hex: $0) },
-            bold: bold.map { TerminalColor(hex: $0) },
+            foreground: foreground.flatMap { TerminalColor(hex: $0) },
+            background: background.flatMap { TerminalColor(hex: $0) },
+            cursor: cursor.flatMap { TerminalColor(hex: $0) },
+            bold: bold.flatMap { TerminalColor(hex: $0) },
             palette: palette?.compactMap { TerminalColor(hex: $0) },
-            highlight: highlight.map { TerminalColor(hex: $0) }
+            highlight: highlight.flatMap { TerminalColor(hex: $0) },
+            highlightText: highlightText.flatMap { TerminalColor(hex: $0) }
         )
     }
 }

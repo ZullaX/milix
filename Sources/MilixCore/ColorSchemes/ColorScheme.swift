@@ -3,33 +3,25 @@
 
 import Foundation
 
-// MARK: - ColorScheme
-
-/// A Tilix color scheme loaded from JSON.
-/// Mirrors `ColorScheme` from colorschemes.d; id is derived from name.
-struct ColorScheme: Codable, Equatable, Identifiable {
-    /// Stable identifier derived from scheme name (used for dedup).
-    var id: String
-
-    /// Display name of the scheme.
-    var name: String
-
-    /// Optional human-readable comment.
+/// A Tilix color scheme loaded from the original application's JSON format.
+package struct ColorScheme: Codable, Equatable, Identifiable {
+    package var id: String { name }
+    package var name: String
     var comment: String?
-
-    /// Whether to use the system theme for foreground/background.
     var useThemeColors: Bool
-
-    /// Optional foreground hex color (#RRGGBB or #RRGGBBAA).
     var foregroundColor: String?
-
-    /// Optional background hex color (#RRGGBB or #RRGGBBAA).
     var backgroundColor: String?
-
-    /// Palette of 16 terminal colors.
     var palette: [String]
-
-    // MARK: - CodingKeys
+    var useHighlightColor: Bool?
+    var highlightForeground: String?
+    var highlightBackground: String?
+    var useCursorColor: Bool?
+    var cursorForeground: String?
+    var cursorBackground: String?
+    var useBadgeColor: Bool?
+    var badgeColor: String?
+    var useBoldColor: Bool?
+    var boldColor: String?
 
     enum CodingKeys: String, CodingKey {
         case name
@@ -38,60 +30,37 @@ struct ColorScheme: Codable, Equatable, Identifiable {
         case foregroundColor = "foreground-color"
         case backgroundColor = "background-color"
         case palette
+        case useHighlightColor = "use-highlight-color"
+        case highlightForeground = "highlight-foreground-color"
+        case highlightBackground = "highlight-background-color"
+        case useCursorColor = "use-cursor-color"
+        case cursorForeground = "cursor-foreground-color"
+        case cursorBackground = "cursor-background-color"
+        case useBadgeColor = "use-badge-color"
+        case badgeColor = "badge-color"
+        case useBoldColor = "use-bold-color"
+        case boldColor = "bold-color"
     }
 
-    // MARK: - Init
-
-    init(name: String,
-         comment: String? = nil,
-         useThemeColors: Bool = false,
-         foregroundColor: String? = nil,
-         backgroundColor: String? = nil,
-         palette: [String] = []) {
-        self.id = name
+    init(profile: Profile, name: String) {
         self.name = name
-        self.comment = comment
-        self.useThemeColors = useThemeColors
-        self.foregroundColor = foregroundColor
-        self.backgroundColor = backgroundColor
-        self.palette = palette
+        useThemeColors = profile.useThemeColors
+        foregroundColor = profile.foregroundColor
+        backgroundColor = profile.backgroundColor
+        palette = profile.palette
+        useHighlightColor = profile.highlightColorsSet
+        highlightForeground = profile.highlightForegroundColor
+        highlightBackground = profile.highlightBackgroundColor
+        useCursorColor = profile.cursorColorsSet
+        cursorForeground = profile.cursorForegroundColor
+        cursorBackground = profile.cursorBackgroundColor
+        useBadgeColor = profile.badgeColorSet
+        badgeColor = profile.badgeColor
+        useBoldColor = profile.boldColorSet
+        boldColor = profile.boldColor
     }
 
-    // MARK: - Codable
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        name = try container.decode(String.self, forKey: .name)
-        id = name
-        comment = try container.decodeIfPresent(String.self, forKey: .comment)
-        useThemeColors = try container.decode(Bool.self, forKey: .useThemeColors)
-        foregroundColor = try container.decodeIfPresent(String.self, forKey: .foregroundColor)
-        backgroundColor = try container.decodeIfPresent(String.self, forKey: .backgroundColor)
-        let rawPalette = try container.decode([String].self, forKey: .palette)
-        palette = Self.normalizePalette(rawPalette)
-    }
-
-    // MARK: - Methods
-
-    /// Returns the palette normalised to exactly 16 elements.
-    /// Pads with empty strings if fewer than 16; truncates if more.
-    func palette16() -> [String] {
-        Self.normalizePalette(palette)
-    }
-
-    // MARK: - Equatable
-
-    static func == (lhs: ColorScheme, rhs: ColorScheme) -> Bool {
+    package static func == (lhs: ColorScheme, rhs: ColorScheme) -> Bool {
         lhs.id == rhs.id
-    }
-
-    // MARK: - Private
-
-    private static func normalizePalette(_ raw: [String]) -> [String] {
-        var result = Array(raw.prefix(16))
-        while result.count < 16 {
-            result.append("")
-        }
-        return result
     }
 }

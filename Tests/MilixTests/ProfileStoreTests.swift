@@ -47,6 +47,24 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertEqual(profile.name, "Default", "Default profile name should be 'Default'")
     }
 
+    func testShellSelectionPersistsAndCopies() throws {
+        let store = ProfileStore()
+        let id = store.defaultProfileID
+        var profile = store.profile(id: id)
+        XCTAssertNil(profile.shellPath)
+        profile.shellPath = "/bin/bash"
+        try store.update(profile, id: id)
+
+        let reloaded = ProfileStore()
+        XCTAssertEqual(reloaded.profile(id: id).shellPath, "/bin/bash")
+        XCTAssertNil(reloaded.createProfile(name: "New").shellPath)
+        XCTAssertEqual(reloaded.duplicateProfile(id: id).shellPath, "/bin/bash")
+
+        profile.shellPath = nil
+        try reloaded.update(profile, id: id)
+        XCTAssertNil(ProfileStore().profile(id: id).shellPath)
+    }
+
     // MARK: - Create Profile
 
     func testCreateProfileAddsToList() {
@@ -77,7 +95,7 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertEqual(profile.defaultSizeColumns, 80)
         XCTAssertEqual(profile.defaultSizeRows, 24)
         XCTAssertEqual(profile.cursorShape, .block)
-        XCTAssertEqual(profile.cursorBlinkMode, .system)
+        XCTAssertEqual(profile.cursorBlinkMode, .off)
         XCTAssertEqual(profile.terminalBell, .sound)
         XCTAssertEqual(profile.allowBold, true)
         XCTAssertEqual(profile.boldIsBright, true)

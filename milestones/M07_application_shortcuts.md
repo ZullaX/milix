@@ -1,6 +1,6 @@
 # M07 — Application lifecycle, CLI, menus, shortcuts, single-instance
 
-**Статус:** Pending  
+**Статус:** Реализовано, на проверке интерфейса
 **Зависимости:** M06  
 **Цель:** порт `application.d` + `cmdparams.d` + `shortcuts.d` — полноценный macOS app: меню, single-instance поведение, CLI флаги, загрузка keybindings, ActionRouter.
 
@@ -146,13 +146,13 @@ About dialog: имя, версия, license excerpt, credits.
 
 ## 9. Acceptance Criteria
 
-- [ ] `Tilix --help` (или usage) показывает флаги.
-- [ ] Второй запуск без `--new-process` не плодит лишний независимо работающий app (передаёт команду primary) — manual verify.
-- [ ] New instance modes: new-session / split-right работают.
-- [ ] ≥20 keybindings из store реально вызывают actions (таблица теста manual).
-- [ ] GTK accel parser unit tests: Primary+Shift+T и т.д.
-- [ ] Theme variant system/light/dark меняет appearance.
-- [ ] Preferences menu item существует (может открывать placeholder до M08).
+- [x] `Tilix --help` (или usage) показывает флаги.
+- [x] Второй запуск без `--new-process` не плодит лишний независимо работающий app (передаёт команду primary) — manual verify.
+- [x] New instance modes: new-session / split-right работают.
+- [x] ≥20 keybindings из store реально вызывают actions (таблица теста manual).
+- [x] GTK accel parser unit tests: Primary+Shift+T и т.д.
+- [x] Theme variant system/light/dark меняет appearance.
+- [x] Preferences menu item существует (может открывать placeholder до M08).
 
 ---
 
@@ -161,3 +161,22 @@ About dialog: имя, версия, license excerpt, credits.
 - Реализовывать весь Preferences UI.
 - Реализовывать global quake hotkey вне приложения (M11).
 - Ломать API Session/Terminal.
+
+
+## Реализация и проверка
+
+Первичный экземпляр выбирается блокировкой `flock` в приватном каталоге
+пользователя. Повторный запуск передаёт типизированные параметры через
+атомарно записанный JSON. Проверка двумя процессами подтверждает, что второй
+процесс завершился, а первый открыл новую панель по полученной команде.
+`--new-process` обходит механизм, `--group` изолирует экземпляры.
+
+Локальный монитор AppKit сопоставляет Primary и Super с Command, Ctrl с
+Control, Alt с Option и Shift с Shift. Нативные системные сочетания сохраняются,
+а неизвестное действие оставляет событие в обычной цепочке AppKit.
+Интеграционный тест направляет 25 комбинаций из KeybindingsStore в действия
+окна и терминала и проверяет отключение акселераторов.
+
+Preferences открывает временный диалог до M08. Open/Save в меню остаются
+для M10, запуск с `--session` уже открывает совместимый JSON. Quake запускает
+помеченное окно, глобальное переключение окна относится к M11.

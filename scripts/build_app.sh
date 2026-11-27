@@ -1,0 +1,98 @@
+#!/bin/bash
+set -euo pipefail
+
+project=$(cd "$(dirname "$0")/.." && pwd)
+cd "$project"
+
+output=${1:-"$project/dist/Milix.app"}
+if [[ "$output" != /* ]]; then output="$project/$output"; fi
+if [[ "$output" != *.app || -e "$output" || -L "$output" ]]; then
+    echo "Choose a new .app output path: $output" >&2
+    exit 1
+fi
+
+scratch=${TILIX_SWIFT_SCRATCH_PATH:-"$project/.build"}
+build_args=(-c release --scratch-path "$scratch")
+build_system=${TILIX_SWIFT_BUILD_SYSTEM:-}
+if [[ -z "$build_system" ]] && ! xcrun metal --version >/dev/null 2>&1; then
+    if swift build "${build_args[@]}" --build-system native --show-bin-path >/dev/null 2>&1; then
+        build_system=native
+        echo "Metal Toolchain unavailable. Building with SwiftPM native." >&2
+    fi
+fi
+if [[ -n "$build_system" ]]; then
+    build_args+=(--build-system "$build_system")
+fi
+swift build "${build_args[@]}" --product Milix
+bin=$(swift build "${build_args[@]}" --show-bin-path)
+
+mkdir -p "$(dirname "$output")"
+stage=$(mktemp -d "$(dirname "$output")/.tilix-build.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Milix.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+install -m 755 "$bin/Milix" "$app/Contents/MacOS/Milix"
+for module in Milix_Milix Milix_MilixCore SwiftTerm_SwiftTerm; do
+    ditto "$bin/$module.bundle" "$app/Contents/Resources/$module.bundle"
+done
+cp Resources/AppIcon.icns Resources/AppIcon.LICENSE LICENSE "$app/Contents/Resources/"
+
+version=$(sed -nE 's/.*applicationVersion = "([0-9]+\.[0-9]+\.[0-9]+)-macOS\.([0-9]+)".*/\1 \2/p' Sources/MilixCore/Constants/Constants.swift)
+read -r short_version build_version <<< "$version"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Milix Session</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>com.gexperts.tilix-session</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.gexperts.tilix-session</string>
+      <key>UTTypeDescription</key><string>Milix Session</string>
+      <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>tilix</string></array></dict>
+    </dict>
+  </array>
+  <key>CFBundleExecutable</key><string>Milix</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIdentifier</key><string>io.github.milix.Milix</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
+  <key>CFBundleName</key><string>Milix</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$short_version</string>
+  <key>CFBundleVersion</key><string>$build_version</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Open in Milix</string></dict>
+      <key>NSMessage</key><string>openDirectories</string>
+      <key>NSPortName</key><string>Milix</string>
+      <key>NSSendFileTypes</key><array><string>public.folder</string></array>
+      <key>NSRequiredContext</key><dict><key>NSApplicationIdentifier</key><string>com.apple.finder</string></dict>
+    </dict>
+  </array>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
+plutil -lint "$app/Contents/Info.plist"
+codesign --sign - "$app"
+codesign --verify --deep --strict "$app"
+mv -n "$app" "$output"
+if [[ -e "$app" ]]; then
+    echo "Output appeared during build: $output" >&2
+    exit 1
+fi
+printf '%s\n' "$output"

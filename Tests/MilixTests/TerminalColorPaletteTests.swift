@@ -122,7 +122,7 @@ final class TerminalColorPaletteTests: XCTestCase {
 
     func testPaletteFromHex() {
         let palette = TerminalColorPalette(
-            foreground: "#FFFFFF",
+            fromHex: "#FFFFFF",
             background: "#000000",
             cursor: "#FF0000",
             bold: "#00FF00",
@@ -138,14 +138,14 @@ final class TerminalColorPaletteTests: XCTestCase {
 
     func testPaletteFromHex_IgnoresInvalid() {
         let palette = TerminalColorPalette(
-            foreground: "#ZZZZZZ", // invalid → falls back
+            fromHex: "#ZZZZZZ",
             background: "#000000",
             cursor: nil,
             bold: nil,
             palette: ["#C0FFEE"],
             highlight: nil
         )
-        XCTAssertFalse(palette.foreground.r == 1.0) // not white → fallback
+        XCTAssertEqual(palette.foreground.r, 1.0)
         XCTAssertEqual(palette.background.r, 0.0)
         XCTAssertEqual(palette.palette.count, 1)
         XCTAssertEqual(palette.palette[0].r, 192.0 / 255.0)

@@ -6,14 +6,14 @@ import Foundation
 // MARK: - gschema Enum Value Types
 
 /// Enum values for `com.gexperts.Tilix.ThemeVariant`
-enum ThemeVariant: String, CaseIterable {
+package enum ThemeVariant: String, CaseIterable {
   case system = "system"
   case light = "light"
   case dark = "dark"
 }
 
 /// Enum values for `com.gexperts.Tilix.Background.Image.Mode`
-enum BackgroundImageMode: String, CaseIterable {
+package enum BackgroundImageMode: String, CaseIterable {
   case scale = "scale"
   case tile = "tile"
   case center = "center"
@@ -21,7 +21,7 @@ enum BackgroundImageMode: String, CaseIterable {
 }
 
 /// Enum values for `com.gexperts.Tilix.Background.Image.Scale`
-enum BackgroundImageScale: String, CaseIterable {
+package enum BackgroundImageScale: String, CaseIterable {
   case fast = "fast"
   case good = "good"
   case best = "best"
@@ -30,7 +30,7 @@ enum BackgroundImageScale: String, CaseIterable {
 }
 
 /// Enum values for `com.gexperts.Tilix.Bell.Mode`
-enum BellMode: String, CaseIterable, Codable {
+package enum BellMode: String, CaseIterable, Codable {
   case none = "none"
   case sound = "sound"
   case icon = "icon"
@@ -38,7 +38,7 @@ enum BellMode: String, CaseIterable, Codable {
 }
 
 /// Enum values for `com.gexperts.Tilix.NewInstance.Mode`
-enum NewInstanceMode: String, CaseIterable {
+package enum NewInstanceMode: String, CaseIterable {
   case newWindow = "new-window"
   case newSession = "new-session"
   case splitRight = "split-right"
@@ -47,28 +47,28 @@ enum NewInstanceMode: String, CaseIterable {
 }
 
 /// Enum values for `com.gexperts.Tilix.Terminal.Title`
-enum TerminalTitle: String, CaseIterable {
+package enum TerminalTitle: String, CaseIterable {
   case normal = "normal"
   case small = "small"
   case none = "none"
 }
 
 /// Enum values for `com.gexperts.Tilix.Cursor.BlinkMode`
-enum CursorBlinkMode: String, CaseIterable, Codable {
+public enum CursorBlinkMode: String, CaseIterable, Codable {
   case system = "system"
   case on = "on"
   case off = "off"
 }
 
 /// Enum values for `com.gexperts.Tilix.Cursor.Shape`
-enum CursorShape: String, CaseIterable, Codable {
+public enum CursorShape: String, CaseIterable, Codable {
   case block = "block"
   case ibeam = "ibeam"
   case underline = "underline"
 }
 
 /// Enum values for `com.gexperts.Tilix.Text.BlinkMode`
-enum TextBlinkMode: String, CaseIterable, Codable {
+package enum TextBlinkMode: String, CaseIterable, Codable {
   case never = "never"
   case focused = "focused"
   case unfocused = "unfocused"
@@ -76,13 +76,13 @@ enum TextBlinkMode: String, CaseIterable, Codable {
 }
 
 /// Enum values for `com.gexperts.Tilix.CJKWidth`
-enum CjkWidth: String, CaseIterable, Codable {
+package enum CjkWidth: String, CaseIterable, Codable {
   case narrow = "narrow"
   case wide = "wide"
 }
 
 /// Enum values for `com.gexperts.Tilix.EraseBinding`
-enum EraseBinding: String, CaseIterable, Codable {
+package enum EraseBinding: String, CaseIterable, Codable {
   case auto = "auto"
   case asciiBackspace = "ascii-backspace"
   case asciiDelete = "ascii-delete"
@@ -91,14 +91,14 @@ enum EraseBinding: String, CaseIterable, Codable {
 }
 
 /// Enum values for `com.gexperts.Tilix.ExitAction`
-enum ExitAction: String, CaseIterable, Codable {
+package enum ExitAction: String, CaseIterable, Codable {
   case close = "close"
   case restart = "restart"
   case hold = "hold"
 }
 
 /// Enum values for `com.gexperts.Tilix.Quadrant`
-enum Quadrant: String, CaseIterable, Codable {
+package enum Quadrant: String, CaseIterable, Codable {
   case northwest = "northwest"
   case northeast = "northeast"
   case southwest = "southwest"
@@ -106,14 +106,14 @@ enum Quadrant: String, CaseIterable, Codable {
 }
 
 /// Enum values for `com.gexperts.Tilix.Alignment`
-enum Alignment: String, CaseIterable {
+package enum Alignment: String, CaseIterable {
   case left = "left"
   case center = "center"
   case right = "right"
 }
 
 /// Enum values for `com.gexperts.Window.Style`
-enum WindowStyle: String, CaseIterable {
+package enum WindowStyle: String, CaseIterable {
   case normal = "normal"
   case disableCsd = "disable-csd"
   case disableCsdHideToolbar = "disable-csd-hide-toolbar"
@@ -121,7 +121,7 @@ enum WindowStyle: String, CaseIterable {
 }
 
 /// Enum values for `com.gexperts.Tilix.Position`
-enum Position: String, CaseIterable {
+package enum Position: String, CaseIterable {
   case left = "left"
   case right = "right"
   case top = "top"
@@ -129,7 +129,7 @@ enum Position: String, CaseIterable {
 }
 
 /// Enum values for `com.gexperts.Tilix.QuakePosition`
-enum QuakePosition: String, CaseIterable {
+package enum QuakePosition: String, CaseIterable {
   case top = "top"
   case bottom = "bottom"
 }
@@ -186,6 +186,9 @@ enum AppSettingKey: String, CaseIterable {
   case quakeActiveMonitor = "quake-active-monitor"
   case quakeSpecificMonitor = "quake-specific-monitor"
   case quakeShowOnAllWorkspaces = "quake-show-on-all-workspaces"
+  case quakeGlobalHotkey = "quake-global-hotkey"
+  case quakeHotkeyStatus = "quake-hotkey-status"
+  case quakeDisableAnimation = "quake-disable-animation"
   case quakeHideLoseFocus = "quake-hide-lose-focus"
   case quakeHideLoseFocusDelay = "quake-hide-lose-focus-delay"
   case quakeAlignment = "quake-alignment"

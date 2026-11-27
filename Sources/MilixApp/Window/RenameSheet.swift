@@ -1,0 +1,63 @@
+import AppKit
+
+final class RenameSheet: NSWindowController {
+    private let input = NSTextField(frame: NSRect(x: 20, y: 58, width: 320, height: 24))
+    private var accepted: String?
+
+    private init(title: String, initial: String) {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 105),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        super.init(window: panel)
+        panel.title = title
+        panel.isReleasedWhenClosed = false
+
+        input.stringValue = initial
+        input.setAccessibilityLabel(UIStrings.text("Name"))
+        input.target = self
+        input.action = #selector(confirm)
+        panel.contentView?.addSubview(input)
+
+        let cancel = NSButton(title: UIStrings.text("Cancel"), target: self, action: #selector(dismiss))
+        cancel.bezelStyle = .rounded
+        cancel.keyEquivalent = "\u{1B}"
+        panel.contentView?.addSubview(cancel)
+
+        let rename = NSButton(title: UIStrings.text("Rename"), target: self, action: #selector(confirm))
+        rename.bezelStyle = .rounded
+        rename.keyEquivalent = "\r"
+        let renameWidth = max(94, rename.fittingSize.width)
+        let cancelWidth = max(90, cancel.fittingSize.width)
+        rename.frame = NSRect(x: 340 - renameWidth, y: 17, width: renameWidth, height: 29)
+        cancel.frame = NSRect(x: rename.frame.minX - 5 - cancelWidth, y: 17, width: cancelWidth, height: 29)
+        panel.contentView?.addSubview(rename)
+
+        panel.defaultButtonCell = rename.cell as? NSButtonCell
+        panel.initialFirstResponder = input
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    static func show(title: String, initial: String, in parent: NSWindow, apply: @escaping (String) -> Void) {
+        guard parent.attachedSheet == nil else { return }
+        let controller = RenameSheet(title: title, initial: initial)
+        guard let panel = controller.window else { return }
+        parent.beginSheet(panel) { response in
+            guard response == .OK, let name = controller.accepted else { return }
+            // Let AppKit finish reverting the modal key and responder state before rebuilding the terminal or tab views.
+            DispatchQueue.main.async { apply(name) }
+        }
+        panel.makeFirstResponder(controller.input)
+        controller.input.selectText(nil)
+    }
+
+    @objc private func confirm() {
+        guard accepted == nil, let panel = window, let parent = panel.sheetParent else { return }
+        accepted = input.currentEditor()?.string ?? input.stringValue
+        parent.endSheet(panel, returnCode: .OK)
+    }
+
+    @objc private func dismiss() {
+        guard let panel = window else { return }
+        panel.sheetParent?.endSheet(panel, returnCode: .cancel)
+    }
+}

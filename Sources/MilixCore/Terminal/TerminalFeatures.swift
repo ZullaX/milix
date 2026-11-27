@@ -18,93 +18,93 @@ public struct TerminalFeatures: OptionSet, Sendable {
     // MARK: - Feature Flags
 
     /// Event notification support.
-    static let eventNotification = TerminalFeatures(rawValue: 1 << 0)
+    public static let eventNotification = TerminalFeatures(rawValue: 1 << 0)
 
     /// Digraph input mode.
-    static let digraphs = TerminalFeatures(rawValue: 1 << 1)
+    public static let digraphs = TerminalFeatures(rawValue: 1 << 1)
 
     /// Highlighting during paste (mouse selection tracking).
-    static let mouseHighlight = TerminalFeatures(rawValue: 1 << 2)
+    public static let mouseHighlight = TerminalFeatures(rawValue: 1 << 2)
 
     /// Paste to clipboard / primary selection.
-    static let pasteClipboard = TerminalFeatures(rawValue: 1 << 3)
+    public static let pasteClipboard = TerminalFeatures(rawValue: 1 << 3)
 
     /// Bold text uses palette colours (VTE default).
-    static let boldUsesPalette = TerminalFeatures(rawValue: 1 << 4)
+    public static let boldUsesPalette = TerminalFeatures(rawValue: 1 << 4)
 
     /// Zoom font DPI-aware.
-    static let zoomWithDpi = TerminalFeatures(rawValue: 1 << 5)
+    public static let zoomWithDpi = TerminalFeatures(rawValue: 1 << 5)
 
     /// OpenType font features.
-    static let fontFeatures = TerminalFeatures(rawValue: 1 << 6)
+    public static let fontFeatures = TerminalFeatures(rawValue: 1 << 6)
 
     /// Bracketed paste mode.
-    static let bracketedPaste = TerminalFeatures(rawValue: 1 << 7)
+    public static let bracketedPaste = TerminalFeatures(rawValue: 1 << 7)
 
     /// Cursor blink mode.
-    static let cursorBlink = TerminalFeatures(rawValue: 1 << 8)
+    public static let cursorBlink = TerminalFeatures(rawValue: 1 << 8)
 
     /// Rectangular / block cursor.
-    static let rectCursor = TerminalFeatures(rawValue: 1 << 9)
+    public static let rectCursor = TerminalFeatures(rawValue: 1 << 9)
 
     /// Text pointer (clickable text detection).
-    static let textPointer = TerminalFeatures(rawValue: 1 << 10)
+    public static let textPointer = TerminalFeatures(rawValue: 1 << 10)
 
     /// Dynamic color mode (ESC [ ? 10..19).
-    static let dynamicColorMode = TerminalFeatures(rawValue: 1 << 11)
+    public static let dynamicColorMode = TerminalFeatures(rawValue: 1 << 11)
 
     /// Bold/italic colours via ESC [ ? 10..19.
-    static let sgrBold = TerminalFeatures(rawValue: 1 << 12)
+    public static let sgrBold = TerminalFeatures(rawValue: 1 << 12)
 
     /// Bold colour mode (foreground).
-    static let boldColorMode = TerminalFeatures(rawValue: 1 << 13)
+    public static let boldColorMode = TerminalFeatures(rawValue: 1 << 13)
 
     /// Xterm compatibility mode.
-    static let xtermCompat = TerminalFeatures(rawValue: 1 << 14)
+    public static let xtermCompat = TerminalFeatures(rawValue: 1 << 14)
 
     /// Local input mode (process input characters).
-    static let localInput = TerminalFeatures(rawValue: 1 << 15)
+    public static let localInput = TerminalFeatures(rawValue: 1 << 15)
 
     /// Selection text in various formats.
-    static let selectionText = TerminalFeatures(rawValue: 1 << 16)
+    public static let selectionText = TerminalFeatures(rawValue: 1 << 16)
 
     /// Cursor keys application mode.
-    static let cursorKeys = TerminalFeatures(rawValue: 1 << 17)
+    public static let cursorKeys = TerminalFeatures(rawValue: 1 << 17)
 
     /// Synchronized output (flush mode).
-    static let syncOutput = TerminalFeatures(rawValue: 1 << 18)
+    public static let syncOutput = TerminalFeatures(rawValue: 1 << 18)
 
     /// Mouse pointer display control.
-    static let mousePointer = TerminalFeatures(rawValue: 1 << 19)
+    public static let mousePointer = TerminalFeatures(rawValue: 1 << 19)
 
     /// 8-bit control characters.
-    static let control8bit = TerminalFeatures(rawValue: 1 << 20)
+    public static let control8bit = TerminalFeatures(rawValue: 1 << 20)
 
     /// 9-bit characters (NL/LF).
-    static let character9bit = TerminalFeatures(rawValue: 1 << 21)
+    public static let character9bit = TerminalFeatures(rawValue: 1 << 21)
 
     /// ANSI colour limit (256-colour vs 16-colour).
-    static let ansiColorLimit = TerminalFeatures(rawValue: 1 << 22)
+    public static let ansiColorLimit = TerminalFeatures(rawValue: 1 << 22)
 
     /// Unicode bidirectional rendering.
-    static let unicodeBidi = TerminalFeatures(rawValue: 1 << 23)
+    public static let unicodeBidi = TerminalFeatures(rawValue: 1 << 23)
 
     /// Unicode combining characters.
-    static let unicodeCombining = TerminalFeatures(rawValue: 1 << 24)
+    public static let unicodeCombining = TerminalFeatures(rawValue: 1 << 24)
 
     /// Unicode full-width / ambiguous characters.
-    static let unicodeAmbiguousWidth = TerminalFeatures(rawValue: 1 << 25)
+    public static let unicodeAmbiguousWidth = TerminalFeatures(rawValue: 1 << 25)
 
     /// Vertical alignment of terminal.
-    static let verticalAlignment = TerminalFeatures(rawValue: 1 << 26)
+    public static let verticalAlignment = TerminalFeatures(rawValue: 1 << 26)
 
     /// Unicode case folding (title-case).
-    static let unicodeCaseFold = TerminalFeatures(rawValue: 1 << 27)
+    public static let unicodeCaseFold = TerminalFeatures(rawValue: 1 << 27)
 
     // MARK: - All Defined Features
 
     /// Set of every defined feature flag.
-    static var allDefined: TerminalFeatures {
+    public static var allDefined: TerminalFeatures {
         [
             .eventNotification,
             .digraphs,
@@ -144,7 +144,7 @@ public struct TerminalFeatures: OptionSet, Sendable {
     /// - `bracketedPaste` — SwiftTerm has no bracketed paste handling.
     /// - `unicodeCaseFold` — no case-folding / title-case support.
     /// - `dynamicColorMode` — SwiftTerm cannot change colours dynamically.
-    static let unsupportedFeatures: TerminalFeatures = [
+    public static let unsupportedFeatures: TerminalFeatures = [
         .bracketedPaste,
         .unicodeCaseFold,
         .dynamicColorMode,

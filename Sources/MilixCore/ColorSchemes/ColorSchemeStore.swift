@@ -2,12 +2,13 @@
 // License: MPL-2.0
 
 import Foundation
+import CryptoKit
 
 // MARK: - ColorSchemeStore
 
 /// Static store for bundled and user color schemes.
 /// Port of the Tilix colorschemes module.
-enum ColorSchemeStore {
+package enum ColorSchemeStore {
 
     // MARK: - Bundled schemes
 
@@ -30,7 +31,8 @@ enum ColorSchemeStore {
             return schemes
         }
 
-        for fileUrl in fileUrls where fileUrl.pathExtension.lowercased() == "json" {
+        for fileUrl in fileUrls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+            where fileUrl.pathExtension.lowercased() == "json" {
             if let scheme = decodeSafe(fileUrl) {
                 schemes.append(scheme)
             }
@@ -61,7 +63,8 @@ enum ColorSchemeStore {
             return schemes
         }
 
-        for fileUrl in fileUrls where fileUrl.pathExtension.lowercased() == "json" {
+        for fileUrl in fileUrls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+            where fileUrl.pathExtension.lowercased() == "json" {
             if let scheme = decodeSafe(fileUrl) {
                 schemes.append(scheme)
             }
@@ -73,10 +76,8 @@ enum ColorSchemeStore {
 
     // MARK: - Combined
 
-    /// Returns all schemes: bundled + user.
-    /// User schemes with the same name as a bundled scheme override the bundled one
-    /// (first occurrence wins, so bundled comes first and is overridden by user).
-    static func allSchemes() -> [ColorScheme] {
+    /// Returns all schemes, with a user scheme taking precedence over a bundled scheme of the same name.
+    package static func allSchemes() -> [ColorScheme] {
         let bundled = loadBundled()
         let user = loadUser()
 
@@ -86,7 +87,11 @@ enum ColorSchemeStore {
         // Bundled schemes, minus those shadowed by user
         let filteredBundled = bundled.filter { !userNames.contains($0.name) }
 
-        return filteredBundled + user
+        var userByName: [String: ColorScheme] = [:]
+        for scheme in user { userByName[scheme.name] = scheme }
+        return (filteredBundled + Array(userByName.values)).sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
     }
 
     /// Looks up a scheme by its name. Returns nil if not found.
@@ -96,43 +101,92 @@ enum ColorSchemeStore {
 
     // MARK: - Apply
 
-    /// Applies a colour scheme's values into `values` dictionary.
-    /// Keys written match the Tilix/ GNOME Terminal colour-scheme JSON format:
-    ///   - foreground-color  (if scheme has one)
-    ///   - background-color  (if scheme has one)
-    ///   - palette
-    ///   - use-theme-colors  (always)
-    ///
-    /// When `scheme` is `nil`, the dictionary is left untouched.
-    /// If the scheme has no foreground/background (e.g. linux.json),
-    /// those keys are omitted so the terminal falls back to defaults.
+    /// Extracts the base profile values represented by a scheme.
     static func apply(_ scheme: ColorScheme?, values: inout [String: Any]) {
-        guard let scheme = scheme else { return }
-
+        guard let scheme else { return }
+        values["palette"] = scheme.palette
         values["use-theme-colors"] = scheme.useThemeColors
-
-        if let fg = scheme.foregroundColor {
-            values["foreground-color"] = fg
-        }
-        if let bg = scheme.backgroundColor {
-            values["background-color"] = bg
-        }
-
-        values["palette"] = scheme.palette16()
+        guard !scheme.useThemeColors else { return }
+        values["foreground-color"] = scheme.foregroundColor
+        values["background-color"] = scheme.backgroundColor
     }
 
-    // MARK: - Private
+    package static func apply(_ scheme: ColorScheme, to profile: inout Profile) {
+        profile.useThemeColors = scheme.useThemeColors
+        profile.palette = scheme.palette
+        guard !scheme.useThemeColors else { return }
+        profile.foregroundColor = scheme.foregroundColor ?? profile.foregroundColor
+        profile.backgroundColor = scheme.backgroundColor ?? profile.backgroundColor
+        profile.highlightColorsSet = scheme.useHighlightColor ?? false
+        if profile.highlightColorsSet, let color = scheme.highlightForeground { profile.highlightForegroundColor = color }
+        if profile.highlightColorsSet, let color = scheme.highlightBackground { profile.highlightBackgroundColor = color }
+        profile.cursorColorsSet = scheme.useCursorColor ?? false
+        if profile.cursorColorsSet, let color = scheme.cursorForeground { profile.cursorForegroundColor = color }
+        if profile.cursorColorsSet, let color = scheme.cursorBackground { profile.cursorBackgroundColor = color }
+        profile.badgeColorSet = scheme.useBadgeColor ?? false
+        if profile.badgeColorSet, let color = scheme.badgeColor { profile.badgeColor = color }
+        profile.boldColorSet = scheme.useBoldColor ?? false
+        if profile.boldColorSet, let color = scheme.boldColor { profile.boldColor = color }
+    }
 
-    /// Attempts to decode a ColorScheme from a file URL.
-    /// Returns nil and prints a warning on any failure (malformed JSON, missing fields, etc.).
-    private static func decodeSafe(_ url: URL) -> ColorScheme? {
-        guard let data = try? Data(contentsOf: url) else {
-            print("[ColorSchemeStore] Cannot read scheme file: \(url.path)")
-            return nil
+    package static func matching(_ profile: Profile, among schemes: [ColorScheme]) -> ColorScheme? {
+        let current = ColorScheme(profile: profile, name: "")
+        return schemes.first { scheme in
+            current.useThemeColors == scheme.useThemeColors
+                && current.palette.map(normalizedColor) == scheme.palette.map(normalizedColor)
+                && zip(enabledColors(current), enabledColors(scheme)).allSatisfy { current, candidate in
+                    current.count == candidate.count && zip(current, candidate).allSatisfy { $1 == nil || $0 == $1 }
+                }
         }
+    }
 
+    private static func enabledColors(_ scheme: ColorScheme) -> [[String?]] {
+        [
+            scheme.useThemeColors ? [] : [scheme.foregroundColor, scheme.backgroundColor],
+            scheme.useHighlightColor == true ? [scheme.highlightForeground, scheme.highlightBackground] : [],
+            scheme.useCursorColor == true ? [scheme.cursorForeground, scheme.cursorBackground] : [],
+            scheme.useBadgeColor == true ? [scheme.badgeColor] : [],
+            scheme.useBoldColor == true ? [scheme.boldColor] : []
+        ].map { $0.map { $0.map(normalizedColor) } }
+    }
+
+    package static func importScheme(from url: URL) throws -> ColorScheme {
+        let scheme = try decode(url)
+        let digest = SHA256.hash(data: Data(scheme.name.utf8)).map { String(format: "%02x", $0) }.joined()
+        let directory = Paths.schemesDir
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try save(scheme, to: directory.appendingPathComponent("~imported-\(digest).json"))
+        return scheme
+    }
+
+    package static func export(_ profile: Profile, name: String, to url: URL) throws {
+        try save(ColorScheme(profile: profile, name: name), to: url)
+    }
+
+    private static func save(_ scheme: ColorScheme, to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(scheme).write(to: url, options: .atomic)
+    }
+
+    private static func normalizedColor(_ value: String) -> String {
+        let color = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if color.count == 9, color.hasSuffix("ff") { return String(color.dropLast(2)) }
+        return color
+    }
+
+    private static func decode(_ url: URL) throws -> ColorScheme {
+        let scheme = try JSONDecoder().decode(ColorScheme.self, from: Data(contentsOf: url))
+        guard !scheme.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              scheme.palette.count == 16 else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
+        }
+        return scheme
+    }
+
+    private static func decodeSafe(_ url: URL) -> ColorScheme? {
         do {
-            return try JSONDecoder().decode(ColorScheme.self, from: data)
+            return try decode(url)
         } catch {
             print("[ColorSchemeStore] Failed to decode scheme \(url.lastPathComponent): \(error.localizedDescription)")
             return nil

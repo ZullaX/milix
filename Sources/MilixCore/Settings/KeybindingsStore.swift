@@ -8,9 +8,10 @@ import os
 
 /// Stores GTK-style accelerator strings (e.g. `"<Primary><Shift>t"`) for Tilix action IDs.
 /// Persisted in UserDefaults under the suite `Constants.applicationID` as a `[String: String]` JSON object.
-struct KeybindingsStore {
+package struct KeybindingsStore {
     // MARK: - Internal state
 
+    package static let didChange = Notification.Name("TilixKeybindingsDidChange")
     private var bindings: [String: String] = [:]
     private let defaults: UserDefaults
     private let containerKey = "keybindings"
@@ -18,7 +19,7 @@ struct KeybindingsStore {
 
     // MARK: - Initialization
 
-    init(suiteName: String? = Constants.applicationID) {
+    package init(suiteName: String? = Constants.applicationID) {
         if let suiteName, let ud = UserDefaults(suiteName: suiteName) {
             self.defaults = ud
         } else {
@@ -32,24 +33,24 @@ struct KeybindingsStore {
     // MARK: - Public API
 
     /// Returns the accelerator string for the given action ID, or empty string if not found.
-    func shortcut(for actionId: String) -> String {
+    package func shortcut(for actionId: String) -> String {
         return bindings[actionId] ?? ""
     }
 
     /// Sets the accelerator string for the given action ID and persists it.
-    mutating func setShortcut(_ value: String, for actionId: String) {
+    package mutating func setShortcut(_ value: String, for actionId: String) {
         bindings[actionId] = value
         saveToDefaults()
     }
 
     /// Resets all accelerators to their gschema defaults and persists.
-    mutating func resetToDefaults() {
+    package mutating func resetToDefaults() {
         bindings = Self.defaultsForAllKeys()
         saveToDefaults()
     }
 
     /// Returns all action IDs with their current accelerators.
-    func allBindings() -> [String: String] {
+    package func allBindings() -> [String: String] {
         return bindings
     }
 
@@ -59,6 +60,7 @@ struct KeybindingsStore {
         if let data = try? JSONSerialization.data(withJSONObject: bindings, options: []),
            let json = String(data: data, encoding: .utf8) {
             defaults.set(json, forKey: containerKey)
+            NotificationCenter.default.post(name: Self.didChange, object: nil)
         }
     }
 
@@ -68,7 +70,7 @@ struct KeybindingsStore {
               let dict = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: String] else {
             return
         }
-        bindings = dict
+        bindings.merge(dict) { _, saved in saved }
     }
 
     // MARK: - Defaults generation

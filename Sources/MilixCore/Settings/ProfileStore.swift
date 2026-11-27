@@ -13,7 +13,9 @@ private struct ProfileIndex: Codable {
 /// Stores and manages Tilix terminal profiles.
 /// Port of Linux `ProfileManager` / `prfMgr` from preferences.d.
 /// Persisted as JSON files in `Paths.profilesDir` via `PathConfiguration.current`.
-final class ProfileStore {
+package final class ProfileStore {
+    package static let didChange = Notification.Name("TilixProfileStoreDidChange")
+
     // MARK: - Static / Shared
 
     /// Unique default profile UUID matching gschema convention
@@ -23,7 +25,7 @@ final class ProfileStore {
 
     /// Creates or loads the profile store.
     /// On first run (empty index), creates a Default profile and initializes the index.
-    init() {
+    package init() {
         // Ensure profiles directory exists
         _ = Paths.profilesDir
 
@@ -32,7 +34,8 @@ final class ProfileStore {
             self.index = index
         } else {
             // First run: create default profile
-            let defaultProfile = Profile.defaultProfile()
+            var defaultProfile = Profile.defaultProfile()
+            defaultProfile.id = Self.defaultProfileUUID
             self.index = ProfileIndex(list: [defaultProfile.id], default: defaultProfile.id)
             saveIndex()
             let profileJSON = Self.profilePath(for: defaultProfile.id)
@@ -43,12 +46,12 @@ final class ProfileStore {
     // MARK: - Public API
 
     /// Returns all profile UUIDs in the store (ordered as stored)
-    func allProfileIDs() -> [String] {
+    package func allProfileIDs() -> [String] {
         return index.list
     }
 
     /// Returns the profile with the given ID, or the default profile if not found.
-    func profile(id: String) -> Profile {
+    package func profile(id: String) -> Profile {
         let path = Self.profilePath(for: id)
         if let profile = try? Self.decode(Profile.self, from: path) {
             return profile
@@ -66,7 +69,7 @@ final class ProfileStore {
     /// New profile gets a unique UUID, default field values, and is added to the list.
     /// Not set as default unless it's the first profile.
     @discardableResult
-    func createProfile(name: String) -> Profile {
+    package func createProfile(name: String) -> Profile {
         let profile = Profile.defaultProfile()
         let mutableProfile = profile
         let name = name
@@ -115,6 +118,7 @@ final class ProfileStore {
             terminalTitle: mutableProfile.terminalTitle,
             selectByWordChars: mutableProfile.selectByWordChars,
             exitAction: mutableProfile.exitAction,
+            shellPath: mutableProfile.shellPath,
             loginShell: mutableProfile.loginShell,
             useCustomCommand: mutableProfile.useCustomCommand,
             customCommand: mutableProfile.customCommand,
@@ -145,15 +149,25 @@ final class ProfileStore {
         // Write profile JSON
         let profilePath = Self.profilePath(for: updatedProfile.id)
         try? Self.encode(updatedProfile, to: profilePath)
+        notifyChange()
 
         return updatedProfile
+    }
+
+    package func update(_ profile: Profile, id: String) throws {
+        guard index.list.contains(id) else { throw CocoaError(.fileNoSuchFile) }
+        var updated = profile
+        updated.id = id
+        try Self.encode(updated, to: Self.profilePath(for: id))
+        notifyChange()
     }
 
     /// Deletes the profile with the given ID.
     /// Removes it from the index list and deletes its JSON file.
     /// If the deleted profile was the default, sets the first remaining as default.
-    func deleteProfile(id: String) {
+    package func deleteProfile(id: String) {
         // Remove from index list
+        guard index.list.count > 1, index.list.contains(id) else { return }
         index.list.removeAll { $0 == id }
 
         // If deleted profile was default and there are remaining profiles,
@@ -167,11 +181,12 @@ final class ProfileStore {
         // Delete the profile JSON file
         let profilePath = Self.profilePath(for: id)
         try? FileManager.default.removeItem(at: profilePath)
+        notifyChange()
     }
 
     /// The UUID of the default profile.
     /// Getter returns the current default; setter updates the index and persists it.
-    var defaultProfileID: String {
+    package var defaultProfileID: String {
         get {
             return index.default
         }
@@ -180,6 +195,7 @@ final class ProfileStore {
             if index.list.contains(newValue) {
                 index.default = newValue
                 saveIndex()
+                notifyChange()
             }
         }
     }
@@ -189,7 +205,7 @@ final class ProfileStore {
     /// The new profile's name is "<original name> (Copy)".
     /// Not set as default.
     @discardableResult
-    func duplicateProfile(id: String) -> Profile {
+    package func duplicateProfile(id: String) -> Profile {
         let source = profile(id: id)
         let copiedProfile = Profile(
             id: UUID().uuidString,
@@ -234,6 +250,7 @@ final class ProfileStore {
             terminalTitle: source.terminalTitle,
             selectByWordChars: source.selectByWordChars,
             exitAction: source.exitAction,
+            shellPath: source.shellPath,
             loginShell: source.loginShell,
             useCustomCommand: source.useCustomCommand,
             customCommand: source.customCommand,
@@ -260,20 +277,21 @@ final class ProfileStore {
         // Write profile JSON
         let profilePath = Self.profilePath(for: copiedProfile.id)
         try? Self.encode(copiedProfile, to: profilePath)
+        notifyChange()
 
         return copiedProfile
     }
 
-    /// Stub for automatic profile switching based on environment state.
-    /// Always returns `nil` — full logic is planned for M12.
-    /// - Parameters:
-    ///   - username: Current username
-    ///   - hostname: Current hostname
-    ///   - directory: Current working directory
-    /// - Returns: UUID of matching profile, or `nil` if no match.
-    func findProfileID(username: String, hostname: String, directory: String) -> String? {
-        // Stub: always nil — full logic in M12
-        return nil
+    package func findProfileID(username: String, hostname: String, directory: String) -> String? {
+        allProfileIDs().first { id in
+            profile(id: id).automaticSwitch.contains {
+                AutomaticProfileSwitcher.matches($0, username: username, hostname: hostname, directory: directory)
+            }
+        }
+    }
+
+    private func notifyChange() {
+        NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
     // MARK: - Private Helpers

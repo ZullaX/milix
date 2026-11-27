@@ -1,6 +1,6 @@
 # M06 — AppWindow, sessions list (tabs + sidebar)
 
-**Статус:** Pending  
+**Статус:** Реализовано, на проверке интерфейса
 **Зависимости:** M05  
 **Цель:** порт `appwindow.d` + `sidebar.d` — окно с несколькими сессиями, вкладки и/или sidebar, new session, switch, reorder, fullscreen, header/toolbar actions (split buttons). Quake-специфика — только флаги/хуки, полная реализация M11.
 
@@ -148,13 +148,13 @@ Screenshot thumbnails Tilix делает сложно — в M06: список +
 
 ## 9. Acceptance Criteria
 
-- [ ] ≥2 сессии в одном окне, переключение tabs и/или sidebar.
-- [ ] New session / close session с prompt.
-- [ ] Split buttons в toolbar работают на активной сессии.
-- [ ] Sync-input toggle меняет флаг сессии.
-- [ ] Fullscreen toggle.
-- [ ] `use-tabs` false → tabs скрыты, sidebar работает.
-- [ ] Linux `../tilix` не изменён.
+- [x] ≥2 сессии в одном окне, переключение tabs и/или sidebar.
+- [x] New session / close session с prompt.
+- [x] Split buttons в toolbar работают на активной сессии.
+- [x] Sync-input toggle меняет флаг сессии.
+- [x] Fullscreen toggle.
+- [x] `use-tabs` false → tabs скрыты, sidebar работает.
+- [x] Linux `../tilix` не изменён.
 
 ---
 
@@ -163,3 +163,9 @@ Screenshot thumbnails Tilix делает сложно — в M06: список +
 - Global hotkey quake implementation (только `isQuake` property).
 - Preferences window.
 - Session file open/save UI (можно disabled menu items).
+
+
+Автоматическая проверка AppKit охватывает переключение вкладок и боковой панели,
+панели инструментов, reorder, prompt при закрытии окна и занятой сессии, оба
+перехода fullscreen и восстановление рамки. Проверка интерфейса пользователем
+предшествует переходу к M07. Find остаётся в M09, quake — в M11.

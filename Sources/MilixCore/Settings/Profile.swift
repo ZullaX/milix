@@ -5,187 +5,190 @@ import Foundation
 
 /// Struct representing a Tilix terminal profile.
 /// Mirrors all keys from `com.gexperts.Tilix.Profile` gschema.
-struct Profile: Codable, Equatable, Identifiable {
+package struct Profile: Codable, Equatable, Identifiable {
     // MARK: - Identity
 
-    var id: String
+    package var id: String
 
     // MARK: - Inherited from SettingsList (internal)
 
     /// UUID list of all profile keys (internal GSettings mechanism)
-    var profilesList: [String]
+    package var profilesList: [String]
     /// UUID of the default profile (internal GSettings mechanism)
-    var defaultProfileID: String
+    package var defaultProfileID: String
 
     // MARK: - Profile-specific keys
 
     /// Visible human-readable name
-    var name: String
+    package var name: String
 
     /// Keyboard shortcut to switch to this profile
-    var shortcut: String
+    package var shortcut: String
 
     /// Default number of columns (range: 16-511)
-    var defaultSizeColumns: Int
+    package var defaultSizeColumns: Int
 
     /// Default number of rows (range: 4-511)
-    var defaultSizeRows: Int
+    package var defaultSizeRows: Int
 
     /// Scale factor for cell height, line spacing (1.0-2.0)
-    var cellHeightScale: Double
+    package var cellHeightScale: Double
 
     /// Scale factor for cell width, letter spacing (1.0-2.0)
-    var cellWidthScale: Double
+    package var cellWidthScale: Double
 
     /// Cursor blink mode
-    var cursorBlinkMode: CursorBlinkMode
+    package var cursorBlinkMode: CursorBlinkMode
 
     /// Cursor shape
-    var cursorShape: CursorShape
+    package var cursorShape: CursorShape
 
     /// Text blinking mode
-    var textBlinkMode: TextBlinkMode
+    package var textBlinkMode: TextBlinkMode
 
     /// Terminal bell behavior
-    var terminalBell: BellMode
+    package var terminalBell: BellMode
 
     /// Allow bold text
-    var allowBold: Bool
+    package var allowBold: Bool
 
     /// Bold is also bright
-    var boldIsBright: Bool
+    package var boldIsBright: Bool
 
     /// Rewrap terminal contents on resize
-    var rewrapOnResize: Bool
+    package var rewrapOnResize: Bool
 
     /// Use system monospace font
-    var useSystemFont: Bool
+    package var useSystemFont: Bool
 
     /// Pango font name and size
-    var font: String
+    package var font: String
 
     /// Draw margin line at column (0 = no margin)
-    var drawMargin: Int
+    package var drawMargin: Int
 
     /// Background transparency percent (0-100)
-    var backgroundTransparencyPercent: Int
+    package var backgroundTransparencyPercent: Int
 
     /// Dim transparency percent (0-100)
-    var dimTransparencyPercent: Int
+    package var dimTransparencyPercent: Int
 
     /// Foreground (text) color
-    var foregroundColor: String
+    package var foregroundColor: String
 
     /// Background color
-    var backgroundColor: String
+    package var backgroundColor: String
 
     /// Use custom cursor colors
-    var cursorColorsSet: Bool
+    package var cursorColorsSet: Bool
 
     /// Custom cursor background color
-    var cursorBackgroundColor: String
+    package var cursorBackgroundColor: String
 
     /// Custom cursor foreground color
-    var cursorForegroundColor: String
+    package var cursorForegroundColor: String
 
     /// Use custom highlight colors
-    var highlightColorsSet: Bool
+    package var highlightColorsSet: Bool
 
     /// Custom highlight background color
-    var highlightBackgroundColor: String
+    package var highlightBackgroundColor: String
 
     /// Custom highlight foreground color
-    var highlightForegroundColor: String
+    package var highlightForegroundColor: String
 
     /// Palette — 16 colors as #RRGGBB strings
-    var palette: [String]
+    package var palette: [String]
 
     /// Use colors from theme
-    var useThemeColors: Bool
+    package var useThemeColors: Bool
 
     /// Show scrollbar
-    var showScrollbar: Bool
+    package var showScrollbar: Bool
 
     /// Number of scrollback lines
-    var scrollbackLines: Int
+    package var scrollbackLines: Int
 
     /// Unlimited scrollback
-    var scrollbackUnlimited: Bool
+    package var scrollbackUnlimited: Bool
 
     /// Scroll to bottom on keystroke
-    var scrollOnKeystroke: Bool
+    package var scrollOnKeystroke: Bool
 
     /// Scroll to bottom on output
-    var scrollOnOutput: Bool
+    package var scrollOnOutput: Bool
 
     /// Backspace binding
-    var backspaceBinding: EraseBinding
+    package var backspaceBinding: EraseBinding
 
     /// Delete binding
-    var deleteBinding: EraseBinding
+    package var deleteBinding: EraseBinding
 
     /// CJK UTF-8 ambiguous character width
-    var cjkUtf8AmbiguousWidth: CjkWidth
+    package var cjkUtf8AmbiguousWidth: CjkWidth
 
     /// Terminal title template string
-    var terminalTitle: String
+    package var terminalTitle: String
 
     /// Characters considered part of word selection
-    var selectByWordChars: String
+    package var selectByWordChars: String
 
     /// Exit action when child command terminates
-    var exitAction: ExitAction
+    package var exitAction: ExitAction
+
+    /// An executable shell selected for this profile, or the system login shell when absent.
+    package var shellPath: String? = nil
 
     /// Launch as login shell
-    var loginShell: Bool
+    package var loginShell: Bool
 
     /// Use custom command instead of shell
-    var useCustomCommand: Bool
+    package var useCustomCommand: Bool
 
     /// Custom command string
-    var customCommand: String
+    package var customCommand: String
 
     /// Encoding
-    var encoding: String
+    package var encoding: String
 
     /// Automatic switch hostname:value pairs
-    var automaticSwitch: [String]
+    package var automaticSwitch: [String]
 
     /// Custom hyperlinks regex+launcher
-    var customHyperlinks: [String]
+    package var customHyperlinks: [String]
 
     /// Trigger definitions
-    var triggers: [String]
+    package var triggers: [String]
 
     /// Badge text
-    var badgeText: String
+    package var badgeText: String
 
     /// Badge color
-    var badgeColor: String
+    package var badgeColor: String
 
     /// Use custom badge color
-    var badgeColorSet: Bool
+    package var badgeColorSet: Bool
 
     /// Badge position quadrant
-    var badgePosition: Quadrant
+    package var badgePosition: Quadrant
 
     /// Use system monospace font for badge
-    var badgeUseSystemFont: Bool
+    package var badgeUseSystemFont: Bool
 
     /// Badge font Pango name and size
-    var badgeFont: String
+    package var badgeFont: String
 
     /// Enable activity monitoring
-    var notifySilenceEnabled: Bool
+    package var notifySilenceEnabled: Bool
 
     /// Silence threshold in seconds
-    var notifySilenceThreshold: Int
+    package var notifySilenceThreshold: Int
 
     /// Custom bold color
-    var boldColor: String
+    package var boldColor: String
 
     /// Use custom bold color
-    var boldColorSet: Bool
+    package var boldColorSet: Bool
 
     // MARK: - Default Profile
 
@@ -201,7 +204,7 @@ struct Profile: Codable, Equatable, Identifiable {
             defaultSizeRows: 24,
             cellHeightScale: 1.0,
             cellWidthScale: 1.0,
-            cursorBlinkMode: .system,
+            cursorBlinkMode: .off,
             cursorShape: .block,
             textBlinkMode: .always,
             terminalBell: .sound,
@@ -319,6 +322,7 @@ struct Profile: Codable, Equatable, Identifiable {
         case terminalTitle
         case selectByWordChars
         case exitAction
+        case shellPath
         case loginShell
         case useCustomCommand
         case customCommand

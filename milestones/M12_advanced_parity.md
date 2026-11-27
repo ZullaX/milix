@@ -1,6 +1,6 @@
 # M12 — Triggers, badges, auto-profile, i18n, packaging, parity audit
 
-**Статус:** Pending  
+**Статус:** Review — release собран, ручная проверка и остатки паритета в [отчёте](M12_PARITY_REPORT.md)
 **Зависимости:** M09, M10, M11  
 **Цель:** закрыть оставшиеся фичи parity-матрицы, локализацию, упаковку `.app`, финальный аудит. После этой вехи порт считается **feature-complete** для Must/Should из `PORT_PLAN.md`.
 

@@ -1,6 +1,6 @@
 # M05 — Session + SplitNode (tiling engine)
 
-**Статус:** Pending  
+**Статус:** Done
 **Зависимости:** M04  
 **Цель:** порт `session.d` — дерево тайлов, split H/V, add/remove, resize ratios, focus navigation, maximize, close last→session close. Serialize **дерева** (без файлового UI save/load — M10, но API serialize/deserialize готов).
 
@@ -179,13 +179,13 @@ Performance: не пересоздавать Terminal VC при каждом reb
 
 ## 9. Acceptance Criteria
 
-- [ ] Дерево сплитов работает визуально (≥3 панели).
-- [ ] Close корректно схлопывает.
-- [ ] Maximize/restore.
-- [ ] `SessionSerializer` round-trip unit tests green.
-- [ ] `M05_SESSION_JSON.md` с ключами совместимости.
-- [ ] TerminalFactory позволяет тестировать без PTY.
-- [ ] Нет tab bar / multi-session (M06).
+- [x] Дерево сплитов работает визуально (≥3 панели).
+- [x] Close корректно схлопывает.
+- [x] Maximize/restore.
+- [x] `SessionSerializer` round-trip unit tests green.
+- [x] `M05_SESSION_JSON.md` с ключами совместимости.
+- [x] TerminalFactory позволяет тестировать без PTY.
+- [x] Нет tab bar / multi-session (M06).
 
 ---
 
@@ -194,3 +194,8 @@ Performance: не пересоздавать Terminal VC при каждом reb
 - Писать полный AppWindow.
 - Файловый Open/Save UI (API serialize — да).
 - DnD между окнами.
+
+Проверка с реальными PTY покрывает три панели, геометрический фокус,
+перетаскивание разделителя, изменение размера, maximize/restore,
+синхронизацию ввода и закрытие. Отдельные тесты покрывают фабрику без PTY
+и [формат JSON сессии](M05_SESSION_JSON.md).

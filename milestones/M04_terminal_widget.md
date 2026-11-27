@@ -1,6 +1,7 @@
 # M04 — TerminalViewController (порт ядра `terminal.d`)
 
-**Статус:** Pending  
+**Статус:** Done
+
 **Зависимости:** M02, M03  
 **Цель:** перенести **логику класса Terminal** из `terminal.d` (~4.6k LOC) в Swift: профиль, title/badge templates, actions (copy/paste/zoom/reset/read-only/close), bell, dim inactive, transparency, scrollbar, encoding menu hooks, focus-follow-mouse hook, exit-action. Без полного DnD/sync (M10) и без search/bookmarks UI (M09) — но с API-заглушками.
 
@@ -198,15 +199,15 @@ Session tree wrapping — M05/M10; здесь только encode/decode **ли�
 
 ## 12. Порядок секций (чеклист исполнителя)
 
-- [ ] A. Skeleton + chrome + embed engine  
-- [ ] B. applyProfile + settings observers  
-- [ ] C. spawn + exit-action  
-- [ ] D. title/badge templates  
-- [ ] E. actions copy/paste/zoom/reset/read-only/close  
-- [ ] F. bell + dim + transparency  
-- [ ] G. unsafe paste basic  
-- [ ] H. terminal leaf serialization  
-- [ ] I. Mapping audit `milestones/M04_MAPPING.md`
+- [x] A. Skeleton + chrome + embed engine
+- [x] B. applyProfile + settings observers
+- [x] C. spawn + exit-action
+- [x] D. title/badge templates
+- [x] E. actions copy/paste/zoom/reset/read-only/close
+- [x] F. bell + dim + transparency
+- [x] G. unsafe paste basic
+- [x] H. terminal leaf serialization
+- [x] I. Mapping audit `milestones/M04_MAPPING.md`
 
 Каждая секция: прочитать соответствующий кусок D → написать Swift → smoke.
 
@@ -214,16 +215,17 @@ Session tree wrapping — M05/M10; здесь только encode/decode **ли�
 
 ## 13. Acceptance Criteria
 
-- [ ] Одиночный TerminalViewController в окне: живой shell, title обновляется.
-- [ ] Смена профиля программно меняет цвета/шрифт.
-- [ ] Zoom in/out/normal работает.
-- [ ] Close action вызывает delegate.
-- [ ] ExitAction restart/hold/close работает для тестового `exit` в shell (hold/restart).
-- [ ] Transparency уважает settings (если enable-transparency).
-- [ ] `M04_MAPPING.md` содержит таблицу основных методов terminal.d → Swift (≥30 строк).
-- [ ] Нет реализации Session splits (это M05).
+- [x] Одиночный TerminalViewController в окне: живой shell, title обновляется.
+- [x] Смена профиля программно меняет цвета/шрифт.
+- [x] Zoom in/out/normal работает.
+- [x] Close action вызывает delegate.
+- [x] ExitAction restart/hold/close работает для тестового `exit` в shell (hold/restart).
+- [x] Transparency уважает settings (если enable-transparency).
+- [x] `M04_MAPPING.md` содержит таблицу основных методов terminal.d → Swift (≥30 строк).
+- [x] Нет реализации Session splits (это M05).
 
 ---
+
 
 ## 14. Запрещено
 
@@ -237,3 +239,12 @@ Session tree wrapping — M05/M10; здесь только encode/decode **ли�
 ## 15. Подсказка по объёму
 
 Если не укладываешься: **Must** секции A–F и H; G и badge — Should. Но `M04_MAPPING.md` всё равно должен помечать непортированное как Pending→веха.
+
+## Проверка и переносимые ограничения
+
+- AppKit-тесты открывают терминал, обновляют заголовок через OSC, проверяют ввод, буфер обмена, resize,
+  масштаб шрифта, смену профиля, прозрачность, read-only и закрытие окна.
+- Отдельный тест проверяет close, restart, hold, ручной Relaunch и отмену запланированного restart в реальных PTY.
+- Кодек проверен на JSON с ключами оригинала и на старом узле с отсутствующими опциональными полями.
+- Аудит соответствия и отложенные детали перечислены в [M04_MAPPING.md](M04_MAPPING.md).
+  Формат узла описан в [M04_TERMINAL_JSON.md](M04_TERMINAL_JSON.md).

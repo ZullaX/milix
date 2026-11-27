@@ -126,6 +126,46 @@ final class ColorSchemeStoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: tempBase)
     }
 
+    func testImportExportAndMatchTilixAccentColors() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let original = PathConfiguration.current
+        PathConfiguration.current = PathConfiguration(applicationSupport: folder)
+        defer {
+            PathConfiguration.current = original
+            try? FileManager.default.removeItem(at: folder)
+        }
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("accents.json")
+        let scheme = try XCTUnwrap(ColorSchemeStore.scheme(named: "Solarized Dark"))
+        var profile = ProfileStore().createProfile(name: "Accents")
+        ColorSchemeStore.apply(scheme, to: &profile)
+        profile.highlightColorsSet = true
+        profile.highlightForegroundColor = "#123456"
+        profile.cursorColorsSet = true
+        profile.cursorBackgroundColor = "#224466"
+        profile.badgeColorSet = true
+        profile.badgeColor = "#aabbcc"
+        profile.boldColorSet = true
+        profile.boldColor = "#abcdef"
+        try ColorSchemeStore.export(profile, name: "Accents", to: url)
+
+        let imported = try ColorSchemeStore.importScheme(from: url)
+        var applied = ProfileStore().createProfile(name: "Applied")
+        ColorSchemeStore.apply(imported, to: &applied)
+        XCTAssertTrue(applied.highlightColorsSet)
+        XCTAssertEqual(applied.highlightForegroundColor, "#123456")
+        XCTAssertTrue(applied.cursorColorsSet)
+        XCTAssertEqual(applied.cursorBackgroundColor, "#224466")
+        XCTAssertTrue(applied.badgeColorSet)
+        XCTAssertEqual(applied.badgeColor, "#aabbcc")
+        XCTAssertTrue(applied.boldColorSet)
+        XCTAssertEqual(applied.boldColor, "#abcdef")
+        XCTAssertEqual(ColorSchemeStore.matching(applied, among: ColorSchemeStore.allSchemes())?.name, "Accents")
+        applied.palette[0] = "#135792"
+        XCTAssertNil(ColorSchemeStore.matching(applied, among: ColorSchemeStore.allSchemes()))
+    }
+
     // MARK: - Corrupted JSON handling
 
     func testCorruptedJsonIsSkippedWithWarning() {
