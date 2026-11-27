@@ -61,6 +61,7 @@ final class TerminalViewController: NSViewController {
     private var initialDirectory: String?
     private var restoredSize: NSSize?
     private var profile: Profile
+    private var appliedThemeAppearance: NSAppearance?
     private var baseFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     private var silenceOverride: Bool?
     var monitorsSilence: Bool { silenceOverride ?? profile.notifySilenceEnabled }
@@ -177,6 +178,7 @@ final class TerminalViewController: NSViewController {
     override func loadView() {
         let chrome = TerminalChromeView(terminalView: engine.view)
         chrome.terminal = self
+        chrome.onAppearanceChange = { [weak self] appearance in self?.updateThemeColors(appearance) }
         chrome.onDrop = { [weak self] terminal, quadrant in
             guard let self, let session = delegate as? SessionController else { return false }
             return session.moveTerminal(terminal, beside: uuid, quadrant: quadrant)
@@ -296,24 +298,7 @@ final class TerminalViewController: NSViewController {
             : NSFont(name: family, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
         updateFont()
 
-        let fallbackPalette = TerminalColorPalette()
-        let fallbackColors = fallbackPalette.palette
-        let foreground = profile.useThemeColors ? themeColor(.textColor) : TerminalColor(hex: profile.foregroundColor)
-        let background = profile.useThemeColors ? themeColor(.textBackgroundColor) : TerminalColor(hex: profile.backgroundColor)
-        let cursor = profile.cursorColorsSet ? TerminalColor(hex: profile.cursorBackgroundColor) : nil
-        let cursorText = profile.cursorColorsSet ? TerminalColor(hex: profile.cursorForegroundColor) : nil
-        engine.applyPalette(TerminalColorPalette(
-            foreground: foreground,
-            background: background,
-            cursor: cursor ?? foreground,
-            cursorText: cursorText ?? background ?? fallbackPalette.background,
-            bold: profile.boldColorSet ? TerminalColor(hex: profile.boldColor) : nil,
-            palette: profile.palette.prefix(fallbackColors.count).enumerated().map { index, value in
-                TerminalColor(hex: value) ?? fallbackColors[index]
-            },
-            highlight: profile.highlightColorsSet ? TerminalColor(hex: profile.highlightBackgroundColor) : nil,
-            highlightText: profile.highlightColorsSet ? TerminalColor(hex: profile.highlightForegroundColor) : nil
-        ))
+        applyColors()
         engine.setEraseBindings(backspace: profile.backspaceBinding, delete: profile.deleteBinding)
         engine.setCursorShape(profile.cursorShape)
         engine.setCursorBlink(profile.cursorBlinkMode)
@@ -436,6 +421,46 @@ final class TerminalViewController: NSViewController {
 
     private func configureHyperlinks() {
         engine.configureHyperlinks(settings.customHyperlinks + profile.customHyperlinks)
+    }
+
+    private var terminalAppearance: NSAppearance {
+        if let chrome, chrome.window != nil { return chrome.effectiveAppearance }
+        return NSApplication.shared.effectiveAppearance
+    }
+
+    private func updateThemeColors(_ appearance: NSAppearance) {
+        guard profile.useThemeColors, appearance != appliedThemeAppearance else { return }
+        applyColors(appearance: appearance)
+        engine.setBackgroundOpacity(backgroundOpacity)
+    }
+
+    private func applyColors(appearance: NSAppearance? = nil) {
+        let appearance = appearance ?? terminalAppearance
+        appliedThemeAppearance = profile.useThemeColors ? appearance : nil
+        var foreground = TerminalColor(hex: profile.foregroundColor)
+        var background = TerminalColor(hex: profile.backgroundColor)
+        if profile.useThemeColors {
+            appearance.performAsCurrentDrawingAppearance {
+                foreground = themeColor(.textColor)
+                background = themeColor(.textBackgroundColor)
+            }
+        }
+        let fallbackPalette = TerminalColorPalette()
+        let fallbackColors = fallbackPalette.palette
+        let cursor = profile.cursorColorsSet ? TerminalColor(hex: profile.cursorBackgroundColor) : nil
+        let cursorText = profile.cursorColorsSet ? TerminalColor(hex: profile.cursorForegroundColor) : nil
+        engine.applyPalette(TerminalColorPalette(
+            foreground: foreground,
+            background: background,
+            cursor: cursor ?? foreground,
+            cursorText: cursorText ?? background ?? fallbackPalette.background,
+            bold: profile.boldColorSet ? TerminalColor(hex: profile.boldColor) : nil,
+            palette: profile.palette.prefix(fallbackColors.count).enumerated().map { index, value in
+                TerminalColor(hex: value) ?? fallbackColors[index]
+            },
+            highlight: profile.highlightColorsSet ? TerminalColor(hex: profile.highlightBackgroundColor) : nil,
+            highlightText: profile.highlightColorsSet ? TerminalColor(hex: profile.highlightForegroundColor) : nil
+        ))
     }
 
     private func themeColor(_ color: NSColor) -> TerminalColor? {

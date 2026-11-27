@@ -22,6 +22,17 @@ final class TerminalChromeView: NSView {
     var onDrop: ((TerminalViewController, DragQuadrant) -> Bool)?
     private let dropMarker = Decoration()
     var onPointerEnter: (() -> Void)?
+    var onAppearanceChange: ((NSAppearance) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onAppearanceChange?(effectiveAppearance) }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if window != nil { onAppearanceChange?(effectiveAppearance) }
+    }
 
     var onZoomScroll: ((Bool) -> Void)? { didSet { zoomScrollDistance = 0 } }
     private var zoomScrollDistance: CGFloat = 0

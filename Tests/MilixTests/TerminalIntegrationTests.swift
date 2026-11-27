@@ -6,6 +6,49 @@ import XCTest
 
 final class TerminalIntegrationTests: XCTestCase {
     @MainActor
+    func testLivePTYDecodesANSI256AndTrueColor() throws {
+        _ = NSApplication.shared
+        let engine = SwiftTermEngine()
+        defer { engine.terminate() }
+        let terminal = try XCTUnwrap(engine.view as? TerminalView).getTerminal()
+        try engine.spawn(command: ["/bin/sh", "-c",
+                                   #"printf '\033[31mA\033[38;5;202mB\033[38;2;12;34;56;48;2;65;43;21mC\033[0mD'"#],
+                         workingDirectory: nil, environment: [:])
+        XCTAssertTrue(waitFor { terminal.getCharData(col: 2, row: 0)?.attribute.fg == .trueColor(red: 12, green: 34, blue: 56) })
+        XCTAssertEqual(terminal.getCharData(col: 0, row: 0)?.attribute.fg, .ansi256(code: 1))
+        XCTAssertEqual(terminal.getCharData(col: 1, row: 0)?.attribute.fg, .ansi256(code: 202))
+        XCTAssertEqual(terminal.getCharData(col: 2, row: 0)?.attribute.bg, .trueColor(red: 65, green: 43, blue: 21))
+        XCTAssertEqual(terminal.getCharData(col: 3, row: 0)?.attribute.fg, .defaultColor)
+    }
+
+    @MainActor
+    func testHtopProducesColoredCellsWhenColorIsEnabled() throws {
+        guard let path = ProcessInfo.processInfo.environment["TILIX_TEST_HTOP"] else {
+            throw XCTSkip("Set TILIX_TEST_HTOP to the htop executable to exercise it in a real PTY.")
+        }
+        _ = NSApplication.shared
+        let engine = SwiftTermEngine()
+        defer { engine.terminate() }
+        let terminal = try XCTUnwrap(engine.view as? TerminalView).getTerminal()
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try "color_scheme=0\n".write(to: config, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: config) }
+        try engine.spawn(command: [path], workingDirectory: nil,
+                         environment: ["NO_COLOR": "", "HTOPRC": config.path])
+        XCTAssertTrue(waitFor {
+            (0..<terminal.rows).contains { row in
+                (0..<terminal.cols).contains { column in
+                    guard case .ansi256(let color)? = terminal.getCharData(col: column, row: row)?.attribute.fg
+                    else { return false }
+                    return (1...6).contains(color) || (9...14).contains(color)
+                }
+            }
+        }, "htop should display chromatic ANSI cells.")
+        engine.feedWireBytes(Data("q".utf8))
+        XCTAssertTrue(waitFor { !engine.isRunning })
+    }
+
+    @MainActor
     func testAppKitTerminalLifecycle() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TILIX_RUN_APPKIT_SMOKE"] == "1",
                           "Run explicitly in a macOS GUI session to exercise the general pasteboard.")
