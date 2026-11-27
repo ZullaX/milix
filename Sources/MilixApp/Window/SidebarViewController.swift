@@ -20,8 +20,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     private final class SidebarRow: NSTableRowView {
         override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+        override var isSelected: Bool {
+            didSet { needsDisplay = true }
+        }
 
-        override func drawSelection(in dirtyRect: NSRect) {
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            guard isSelected else { return }
             let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 2), xRadius: 4, yRadius: 4)
             NSColor.systemGray.setStroke()
             outline.lineWidth = 1
@@ -105,7 +110,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("session")))
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.rowHeight = 110
-        table.style = .sourceList
+        table.style = .plain
+        table.selectionHighlightStyle = .none
+        table.focusRingType = .none
         table.dataSource = self
         table.delegate = self
         table.target = self

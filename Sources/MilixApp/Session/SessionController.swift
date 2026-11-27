@@ -1,4 +1,5 @@
 import AppKit
+import class SwiftTerm.TerminalView
 import MilixCore
 
 enum FocusDirection {
@@ -400,21 +401,43 @@ final class SessionController: NSViewController, TerminalDelegate {
                             width: width, height: height)
         let image = NSImage(size: size)
         image.lockFocus()
-        // SwiftTerm paints the default background on its layer. AppKit's cached drawing
-        // captures glyphs and explicit ANSI backgrounds but leaves that layer transparent.
+        snapshot.draw(in: target)
         for id in layoutView.paneFrames.keys {
-            guard let terminal = terminals[id]?.terminalView,
-                  let color = terminal.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)) else { continue }
+            guard let terminal = terminals[id]?.terminalView as? TerminalView,
+                  let surface = thumbnailSurface(for: terminal) else { continue }
             let pane = terminal.convert(terminal.bounds, to: view)
             let background = NSRect(x: target.minX + (pane.minX - view.bounds.minX) * scale,
                                     y: target.minY + (view.bounds.maxY - pane.maxY) * scale,
                                     width: pane.width * scale, height: pane.height * scale)
-            color.withAlphaComponent(1).setFill()
+            terminal.nativeBackgroundColor.withAlphaComponent(1).setFill()
             background.fill()
+            surface.draw(in: background)
         }
-        snapshot.draw(in: target)
         image.unlockFocus()
         thumbnail = image
+    }
+
+    private func thumbnailSurface(for terminal: TerminalView) -> NSImage? {
+        let bounds = terminal.bounds
+        let width = Int(ceil(bounds.width))
+        let height = Int(ceil(bounds.height))
+        guard width > 0, height > 0,
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let graphics = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+        // Use the terminal's own renderer and composite its bitmap before reducing the image.
+        // AppKit's subtree cache can omit CoreText glyphs even when ANSI backgrounds are present.
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = graphics
+        let smoothing = terminal.fontSmoothing
+        terminal.fontSmoothing = false
+        terminal.draw(bounds)
+        terminal.fontSmoothing = smoothing
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(bitmap)
+        return image
     }
 
     var hasVisibleTranslucentTerminal: Bool {

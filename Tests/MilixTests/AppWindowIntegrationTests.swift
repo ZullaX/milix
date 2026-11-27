@@ -78,6 +78,32 @@ final class AppWindowIntegrationTests: XCTestCase {
         XCTAssertEqual(selectedRow.interiorBackgroundStyle, .normal)
         content.layoutSubtreeIfNeeded()
         XCTAssertEqual(firstTerminal.terminalView.frame.size, terminalSize)
+        XCTAssertEqual(sidebarTable.selectionHighlightStyle, .none)
+
+        func rowBitmap(_ row: NSTableRowView) throws -> NSBitmapImageRep {
+            row.displayIfNeeded()
+            let bitmap = try XCTUnwrap(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+            row.cacheDisplay(in: row.bounds, to: bitmap)
+            return bitmap
+        }
+        let markedRow = try rowBitmap(selectedRow)
+        sidebarTable.selectRowIndexes([1], byExtendingSelection: false)
+        XCTAssertFalse(selectedRow.isSelected)
+        let unmarkedRow = try rowBitmap(selectedRow)
+        sidebarTable.selectRowIndexes([0], byExtendingSelection: false)
+
+        let centerX = markedRow.pixelsWide / 2
+        let centerY = markedRow.pixelsHigh / 2
+        func rowPixel(_ image: NSBitmapImageRep, y: Int) throws -> NSColor {
+            try XCTUnwrap(image.colorAt(x: centerX, y: y)?.usingColorSpace(.sRGB))
+        }
+        XCTAssertEqual(try rowPixel(markedRow, y: centerY), try rowPixel(unmarkedRow, y: centerY))
+        let topEdge = try (0..<max(1, markedRow.pixelsHigh / 20)).first {
+            try rowPixel(markedRow, y: $0) != rowPixel(unmarkedRow, y: $0)
+        }
+        let stroke = try rowPixel(markedRow, y: XCTUnwrap(topEdge))
+        XCTAssertEqual(stroke.redComponent, stroke.greenComponent, accuracy: 0.06)
+        XCTAssertEqual(stroke.greenComponent, stroke.blueComponent, accuracy: 0.06)
 
         let outside = NSPoint(x: content.bounds.minX + 10, y: content.bounds.midY)
         let point = content.convert(outside, to: nil)
@@ -117,7 +143,7 @@ final class AppWindowIntegrationTests: XCTestCase {
             XCTAssertGreaterThan(preview.frame.height, 40)
         }
         let inactiveInput = try XCTUnwrap(second.activeTerminal?.terminalView as? NSTextInputClient)
-        inactiveInput.insertText("printf '\\033[48;2;232;27;24m             \\033[0m\\n'\r",
+        inactiveInput.insertText("printf '\\033[48;2;232;27;24m             \\033[0m\\n\\033[38;2;245;250;45mWWWWWWWWWWWWWWWWWWWWWWWW\\033[0m\\n'\r",
                                  replacementRange: NSRange(location: NSNotFound, length: 0))
         let refreshDeadline = Date().addingTimeInterval(2)
         while Date() < refreshDeadline && second.thumbnail === secondImage {
@@ -127,6 +153,9 @@ final class AppWindowIntegrationTests: XCTestCase {
         XCTAssertFalse(refreshed === secondImage)
         XCTAssertNotEqual(refreshed.tiffRepresentation, secondImage.tiffRepresentation)
         XCTAssertTrue(try containsColor(in: refreshed) { $0.redComponent > 0.7 && $0.blueComponent < 0.25 })
+        XCTAssertTrue(try containsColor(in: refreshed) {
+            $0.redComponent > 0.45 && $0.greenComponent > 0.55 && $0.blueComponent < 0.65
+        }, "A foreground-only yellow glyph must survive thumbnail capture.")
         XCTAssertTrue(controller.activeSession === first)
         func sidebarKey(_ code: UInt16, _ characters: String) throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
