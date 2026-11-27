@@ -131,12 +131,18 @@ package enum ColorSchemeStore {
 
     package static func matching(_ profile: Profile, among schemes: [ColorScheme]) -> ColorScheme? {
         let current = ColorScheme(profile: profile, name: "")
+        let currentPalette = current.palette.map(normalizedColor)
+        let currentColors = enabledColors(current)
         return schemes.first { scheme in
-            current.useThemeColors == scheme.useThemeColors
-                && current.palette.map(normalizedColor) == scheme.palette.map(normalizedColor)
-                && zip(enabledColors(current), enabledColors(scheme)).allSatisfy { current, candidate in
-                    current.count == candidate.count && zip(current, candidate).allSatisfy { $1 == nil || $0 == $1 }
+            guard current.useThemeColors == scheme.useThemeColors,
+                  currentPalette == scheme.palette.map(normalizedColor) else { return false }
+            let candidateColors = enabledColors(scheme)
+            return zip(currentColors, candidateColors).allSatisfy { actual, expected in
+                guard actual.count == expected.count else { return false }
+                return zip(actual, expected).allSatisfy { actualColor, expectedColor in
+                    expectedColor == nil || actualColor == expectedColor
                 }
+            }
         }
     }
 
