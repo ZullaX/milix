@@ -4,7 +4,7 @@
 
 Автор и мейнтейнер: **Gerald Nunn**
 
-Полный список контрибьюторов: [../tilix/CREDITS.md](../tilix/CREDITS.md)
+Полный список контрибьюторов: [список авторов Tilix](https://github.com/gnunn1/tilix/blob/46b6a7c6/CREDITS.md)
 
 Основные контрибьюторы:
 - Philip Wolfer

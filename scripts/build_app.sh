@@ -33,7 +33,7 @@ swift build "${build_args[@]}" --product Milix
 bin=$(swift build "${build_args[@]}" --show-bin-path)
 
 mkdir -p "$(dirname "$output")"
-stage=$(mktemp -d "$(dirname "$output")/.tilix-build.XXXXXX")
+stage=$(mktemp -d "$(dirname "$output")/.milix-build.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Milix.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

@@ -38,22 +38,23 @@ final class MilixApp: NSObject, NSApplicationDelegate {
             let params = try CommandLineParams(arguments: Array(CommandLine.arguments.dropFirst()))
             if params.help { print(CommandLineParams.usage); return }
             if params.version {
-                print("Milix " + Constants.applicationVersion)
+                print(Constants.applicationName + " " + Constants.applicationVersion)
                 return
             }
             var owner: SingleInstanceCoordinator?
             if !params.newProcess {
-                let coordinator = try SingleInstanceCoordinator(namespace: Bundle.main.bundleIdentifier ?? "io.github.milix.Milix",
+                let coordinator = try SingleInstanceCoordinator(namespace: Bundle.main.bundleIdentifier ?? Constants.applicationID,
                                                                 group: params.group)
                 guard try coordinator.claimPrimary() else { try coordinator.forward(params); return }
                 owner = coordinator
             }
+            AppSettings.importLegacyPreferences()
             let application = NSApplication.shared
             let delegate = MilixApp(startup: params, coordinator: owner, enableGlobalHotKey: owner != nil)
             application.delegate = delegate
             withExtendedLifetime(delegate) { application.run() }
         } catch {
-            FileHandle.standardError.write(Data(("tilix: " + error.localizedDescription + "\n").utf8))
+            FileHandle.standardError.write(Data(("milix: " + error.localizedDescription + "\n").utf8))
             exit(2)
         }
     }

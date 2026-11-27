@@ -4,6 +4,6 @@ import XCTest
 final class SmokeTests: XCTestCase {
     func testConstants() {
         XCTAssertEqual(Constants.applicationID, "io.github.milix.Milix")
-        XCTAssertFalse(Constants.applicationName.isEmpty)
+        XCTAssertEqual(Constants.applicationName, "Milix")
     }
 }

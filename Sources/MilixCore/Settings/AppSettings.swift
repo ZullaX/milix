@@ -29,6 +29,19 @@ package final class AppSettings {
         }
     }
 
+    package static func importLegacyPreferences(defaults: UserDefaults = .standard,
+                                               oldDomain: String = "com.gexperts.Tilix",
+                                               newDomain: String = Constants.applicationID) {
+        let migratedKey = "milix-imported-legacy-preferences"
+        var current = defaults.persistentDomain(forName: newDomain) ?? [:]
+        guard current[migratedKey] as? Bool != true else { return }
+        let legacy = defaults.persistentDomain(forName: oldDomain) ?? [:]
+        let keys = AppSettingKey.allCases.map(\.rawValue) + ["keybindings", "tilix.window-frame"]
+        for key in keys where current[key] == nil { current[key] = legacy[key] }
+        current[migratedKey] = true
+        defaults.setPersistentDomain(current, forName: newDomain)
+    }
+
     // MARK: - Key helpers
 
     private func key(for appKey: AppSettingKey) -> String {

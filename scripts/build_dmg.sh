@@ -12,7 +12,7 @@ if [[ "$output" != *.dmg || -e "$output" || -L "$output" ]]; then
 fi
 
 mkdir -p "$(dirname "$output")"
-stage=$(mktemp -d "$(dirname "$output")/.tilix-dmg.XXXXXX")
+stage=$(mktemp -d "$(dirname "$output")/.milix-dmg.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 
 payload="$stage/payload"

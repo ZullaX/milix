@@ -6,12 +6,12 @@ import Foundation
 // MARK: - Application Constants (M01 port)
 
 package enum Constants {
-    static let applicationID = "io.github.milix.Milix"
-    static let applicationName = "Milix"
+    package static let applicationID = "io.github.milix.Milix"
+    package static let applicationName = "Milix"
     package static let applicationVersion = "1.9.7-macOS.1"
     static let applicationAuthor = "Gerald Nunn"
     static let configFolderName = "tilix"
-    static let applicationSupportSubpath = "Tilix"
+    static let applicationSupportSubpath = "Tilix" // Preserve data from prerelease macOS builds.
 }
 
 // MARK: - Title Variables (M02 port — from constants.d VAR_*)

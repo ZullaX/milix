@@ -381,7 +381,7 @@ final class TerminalViewController: NSViewController {
             case .badge: overrideBadge = Self.nonEmpty(value)
             case .notification:
                 let options = parameters()
-                delegate?.terminalNotifyProcessComplete(self, summary: options["title"] ?? "Milix",
+                delegate?.terminalNotifyProcessComplete(self, summary: options["title"] ?? Constants.applicationName,
                                                          body: options["body"] ?? value)
             case .bell: ringBell()
             case .sendText: if !isReadOnly { engine.feed(value) }
@@ -550,7 +550,7 @@ final class TerminalViewController: NSViewController {
         return [
             "title": title, "iconTitle": title, "id": String(terminalID), "terminalID": String(terminalID),
             "directory": location.directory, "hostname": location.hostname, "username": location.username,
-            "activeProcess": activeProcess, "columns": String(engine.columns), "rows": String(engine.rows), "appName": "Milix"
+            "activeProcess": activeProcess, "columns": String(engine.columns), "rows": String(engine.rows), "appName": Constants.applicationName
         ]
     }
 

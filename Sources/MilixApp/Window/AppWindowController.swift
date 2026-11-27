@@ -598,7 +598,7 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     }
 
     @objc func testNotification() {
-        UserNotificationsGateway.shared.post(identifier: "tilix.test", title: "Milix", body: UIStrings.text("Test notification")) {
+        UserNotificationsGateway.shared.post(identifier: "tilix.test", title: Constants.applicationName, body: UIStrings.text("Test notification")) {
             [weak self] delivered in
             guard !delivered, let self else { return }
             let error = NSError(domain: "Milix.Notifications", code: 1,
@@ -887,9 +887,9 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     @objc func showAbout() {
         let version = Constants.applicationVersion
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: "Milix", .applicationVersion: version,
+            .applicationName: Constants.applicationName, .applicationVersion: version,
             .applicationIcon: NSApp.applicationIconImage as Any,
-            .credits: NSAttributedString(string: "Original Tilix by Gerald Nunn and contributors.\nmacOS port powered by SwiftTerm.\nTilix is licensed under MPL-2.0.\nhttps://gnunn1.github.io/tilix-web/")
+            .credits: NSAttributedString(string: "Original Tilix by Gerald Nunn and contributors.\nMilix is an independent macOS reimplementation using SwiftTerm.\nMilix is licensed under MPL-2.0.\nhttps://gnunn1.github.io/tilix-web/")
         ])
     }
 
