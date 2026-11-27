@@ -1,0 +1,72 @@
+name: CI and release
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Swift tests
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - run: swift test --build-system native
+
+  release:
+    name: Publish Apple Silicon DMG
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Build and verify disk image
+        shell: bash
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
+            echo "::error::Use a version tag such as v0.2.0 or v0.2.0-rc.1"
+            exit 1
+          fi
+
+          image=dist/Milix-arm64.dmg
+          ./scripts/build_dmg.sh "$image"
+
+          mount_dir=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$image"
+          trap 'hdiutil detach "$mount_dir" >/dev/null' EXIT
+          codesign --verify --deep --strict "$mount_dir/Milix.app"
+          test "$(lipo -archs "$mount_dir/Milix.app/Contents/MacOS/Milix")" = arm64
+          bundle_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$mount_dir/Milix.app/Contents/Info.plist")
+          if [[ "$bundle_version" != "${version%%-*}" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match app version $bundle_version"
+            exit 1
+          fi
+
+          cd dist
+          shasum -a 256 Milix-arm64.dmg > Milix-arm64.dmg.sha256
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::notice::Release $tag already exists; its assets were kept."
+            exit 0
+          fi
+
+          flags=()
+          if [[ "$tag" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" dist/Milix-arm64.dmg dist/Milix-arm64.dmg.sha256 \
+            --verify-tag --title "Milix ${tag#v}" --generate-notes \
+            --notes 'Apple Silicon · macOS 13+. The app is ad-hoc signed and has not been notarized by Apple.' \
+            "${flags[@]}"
