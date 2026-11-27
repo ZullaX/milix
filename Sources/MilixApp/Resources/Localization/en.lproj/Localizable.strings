@@ -336,3 +336,11 @@
 "Custom" = "Custom";
 "Import Color Scheme…" = "Import Color Scheme…";
 "Export Color Scheme…" = "Export Color Scheme…";
+"Open…" = "Open…";
+"Save As…" = "Save As…";
+"Name…" = "Name…";
+"Preferences" = "Preferences";
+"Open Link" = "Open Link";
+"Copy Link Address" = "Copy Link Address";
+"Copy as HTML" = "Copy as HTML";
+"Restore Terminal" = "Restore Terminal";

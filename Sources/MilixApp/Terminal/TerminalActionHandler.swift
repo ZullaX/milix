@@ -7,6 +7,12 @@ enum TerminalAction: Int {
     case editOverrides, scrollUp, scrollDown, pageUp, pageDown, toggleMargin
     case find, findNext, findPrevious, bookmark, addBookmark, password, insertNumber, saveScrollback, advancedPaste, fileBrowser
     case nextPrompt, previousPrompt, monitorSilence, syncInputOverride
+    case splitRight, splitDown
+}
+
+struct TerminalMenuLink {
+    let address: String
+    let open: () -> Void
 }
 
 extension TerminalViewController: NSMenuDelegate {
@@ -19,6 +25,73 @@ extension TerminalViewController: NSMenuDelegate {
         menu.delegate = self
         menu.autoenablesItems = false
         return menu
+    }
+
+    func makeContextMenu(link: TerminalMenuLink?) -> NSMenu {
+        let menu = NSMenu(title: UIStrings.text("Terminal"))
+        menu.autoenablesItems = false
+        if let link {
+            for (title, action) in [("Open Link", #selector(openContextLink(_:))),
+                                    ("Copy Link Address", #selector(copyContextLink(_:)))] {
+                let item = menu.addItem(withTitle: UIStrings.text(title), action: action, keyEquivalent: "")
+                item.target = self
+                item.representedObject = link
+            }
+            menu.addItem(.separator())
+        }
+
+        for (title, action, symbol) in [("Split Right", TerminalAction.splitRight, "rectangle.split.2x1"),
+                                        ("Split Down", .splitDown, "rectangle.split.1x2")] {
+            let item = appendAction(action, title: title, to: menu)
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.isEnabled = !isMaximized && delegate is SessionController
+        }
+
+        menu.addItem(.separator())
+        appendAction(.copy, title: "Copy", to: menu).isEnabled = hasSelection
+        appendAction(.copyAsHTML, title: "Copy as HTML", to: menu).isEnabled = hasSelection
+        appendAction(.paste, title: "Paste", to: menu).isEnabled =
+            !isReadOnly && NSPasteboard.general.canReadObject(forClasses: [NSString.self], options: nil)
+        appendAction(.selectAll, title: "Select All", to: menu)
+
+        if !showsTerminalHeader {
+            menu.addItem(.separator())
+            appendAction(.maximize, title: isMaximized ? "Restore Terminal" : "Maximize Terminal", to: menu)
+                .isEnabled = !isSingleTerminal
+            appendAction(.close, title: "Close Terminal", to: menu)
+            if synchronizeInput {
+                appendAction(.syncInputOverride, title: "Participate in Synchronized Input", to: menu)
+                    .state = synchronizeInputOverride ? .on : .off
+            }
+            let headerMenu = makeActionsMenu()
+            menuNeedsUpdate(headerMenu)
+            menu.addItem(.separator())
+            for item in headerMenu.items {
+                if let action = TerminalAction(rawValue: item.tag), item.action == #selector(performMenuAction(_:)),
+                   [.copy, .paste, .selectAll, .maximize, .close, .syncInputOverride].contains(action) { continue }
+                headerMenu.removeItem(item)
+                menu.addItem(item)
+            }
+        }
+        return menu
+    }
+
+    @discardableResult
+    private func appendAction(_ action: TerminalAction, title: String, to menu: NSMenu) -> NSMenuItem {
+        let item = menu.addItem(withTitle: UIStrings.text(title), action: #selector(performMenuAction(_:)), keyEquivalent: "")
+        item.target = self
+        item.tag = action.rawValue
+        return item
+    }
+
+    @objc private func openContextLink(_ item: NSMenuItem) {
+        (item.representedObject as? TerminalMenuLink)?.open()
+    }
+
+    @objc private func copyContextLink(_ item: NSMenuItem) {
+        guard let link = item.representedObject as? TerminalMenuLink else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link.address, forType: .string)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -37,9 +110,7 @@ extension TerminalViewController: NSMenuDelegate {
         for (index, group) in groups.enumerated() {
             if index > 0 { menu.addItem(.separator()) }
             for (title, action) in group {
-                let item = menu.addItem(withTitle: UIStrings.text(title), action: #selector(performMenuAction(_:)), keyEquivalent: "")
-                item.target = self
-                item.tag = action.rawValue
+                let item = appendAction(action, title: title, to: menu)
                 item.isEnabled = action != .maximize || !isSingleTerminal
                 if action == .readOnly { item.state = isReadOnly ? .on : .off }
                 if action == .monitorSilence { item.state = monitorsSilence ? .on : .off }

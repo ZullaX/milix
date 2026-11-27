@@ -717,6 +717,9 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         let terminal = activeTerminalUUID
         switch id {
         case "app-new-window": onNewWindow?()
+        case "app-preferences": showPreferences()
+        case "app-shortcuts": showShortcutList()
+        case "app-about": showAbout()
         case "app-toggle-quake": onToggleQuake?()
         case "win-new-session": newSession()
         case "win-view-sidebar": toggleSidebar()
@@ -819,15 +822,24 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         guard let id = sender.identifier?.rawValue else { return }
         if sidebarVisible && id != "win-view-sidebar" { setSidebarVisible(false) }
         if id == "actions" {
-            sessionMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
+            let edge = sender.isFlipped ? sender.bounds.maxY : sender.bounds.minY
+            toolbarActionsMenu().popUp(positioning: nil, at: NSPoint(x: sender.bounds.minX, y: edge), in: sender)
         } else {
             performAction(id)
         }
     }
 
+    func toolbarActionsMenu() -> NSMenu {
+        makeMenu(title: "Session Actions", groups: [
+            [("New Window", "app-new-window")],
+            [("Open…", "session-open"), ("Save", "session-save"), ("Save As…", "session-save-as")],
+            [("Name…", "session-name"), ("Synchronize Input", "session-synchronize-input")],
+            [("Preferences", "app-preferences"), ("Keyboard Shortcuts", "app-shortcuts"), ("About Milix", "app-about")]
+        ])
+    }
+
     func sessionMenu() -> NSMenu {
-        let menu = NSMenu(title: UIStrings.text("Session"))
-        let groups: [[(String, String)]] = [
+        makeMenu(title: "Session", groups: [
             [("New Session", "win-new-session"), ("Rename Session…", "session-name"), ("Close Session", "session-close"), ("Detach Session", "session-detach"),
              ("Synchronize Input", "session-synchronize-input"), ("Show or Hide Sidebar", "win-view-sidebar"), ("Show or Hide Tabs", "win-toggle-tabs"),
              ("Toggle Full Screen", "win-fullscreen")],
@@ -840,7 +852,11 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
                 [("Focus " + direction, "session-switch-to-terminal-" + direction.lowercased()),
                  ("Resize " + direction, "session-resize-terminal-" + direction.lowercased())]
             }
-        ]
+        ])
+    }
+
+    private func makeMenu(title: String, groups: [[(String, String)]]) -> NSMenu {
+        let menu = NSMenu(title: UIStrings.text(title))
         for group in groups {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             for (title, id) in group {

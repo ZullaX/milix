@@ -35,6 +35,7 @@ final class TerminalViewController: NSViewController {
     private enum Phase { case idle, running, waiting, held, closed }
 
     private let engine: TerminalWidgetEngine
+    var hasSelection: Bool { engine.hasSelection }
     private let profiles: ProfileStore
     private let settings: AppSettings
     private var encodingOverride: String?
@@ -178,6 +179,7 @@ final class TerminalViewController: NSViewController {
     override func loadView() {
         let chrome = TerminalChromeView(terminalView: engine.view)
         chrome.terminal = self
+        (engine as? SwiftTermEngine)?.onContextMenu = { [weak self] link in self?.makeContextMenu(link: link) }
         chrome.onAppearanceChange = { [weak self] appearance in self?.updateThemeColors(appearance) }
         chrome.onDrop = { [weak self] terminal, quadrant in
             guard let self, let session = delegate as? SessionController else { return false }
@@ -488,10 +490,13 @@ final class TerminalViewController: NSViewController {
         delegate?.terminalDidChangeOpacity(self)
     }
 
-    private func updateHeader() {
+    var showsTerminalHeader: Bool {
         let style = settings.terminalTitleStyle
-        let visible = style != .none && (!isSingleTerminal || settings.terminalTitleShowWhenSingle)
-        chrome?.setHeader(visible: visible, small: style == .small)
+        return style != .none && (!isSingleTerminal || settings.terminalTitleShowWhenSingle)
+    }
+
+    private func updateHeader() {
+        chrome?.setHeader(visible: showsTerminalHeader, small: settings.terminalTitleStyle == .small)
     }
 
     private func updateFocus() {
@@ -681,6 +686,9 @@ final class TerminalViewController: NSViewController {
         case .reset: engine.reset(clear: false); broadcast(.reset(clear: false))
         case .resetAndClear: engine.reset(clear: true); broadcast(.reset(clear: true))
         case .readOnly: isReadOnly.toggle()
+        case .splitRight, .splitDown:
+            guard !isMaximized, let session = delegate as? SessionController else { return }
+            session.addTerminal(relativeTo: uuid, orientation: action == .splitRight ? .horizontal : .vertical, side: .after)
         case .close: requestClose()
         case .detach: (delegate as? SessionController)?.detachTerminal(self)
         case .maximize: if !isSingleTerminal { delegate?.terminalRequestMaximize(self) }

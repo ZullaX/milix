@@ -325,10 +325,42 @@ final class TerminalIntegrationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: blocked.path))
         XCTAssertEqual(active.snapshot().isReadOnly, original.isReadOnly)
 
+        func mouse(_ type: NSEvent.EventType, at location: NSPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil,
+                                            eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        func contextMenu(for terminal: TerminalViewController) throws -> NSMenu {
+            let view = terminal.terminalView
+            let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            return try XCTUnwrap(view.menu(for: mouse(.rightMouseDown, at: point)))
+        }
+        func chooseContextAction(_ action: TerminalAction, on terminal: TerminalViewController) throws {
+            let menu = try contextMenu(for: terminal)
+            let item = try XCTUnwrap(menu.items.first { $0.action != nil && $0.tag == action.rawValue })
+            XCTAssertTrue(item.isEnabled)
+            XCTAssertTrue(app.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+        }
         let first = active.uuid
-        session.addTerminal(relativeTo: first, orientation: .horizontal, side: .after)
+        let initialContext = try contextMenu(for: active)
+        XCTAssertNotNil(initialContext.items.first { $0.tag == TerminalAction.copyAsHTML.rawValue })
+        XCTAssertFalse(initialContext.items.contains { $0.tag == TerminalAction.close.rawValue })
+        let link = "https://example.com/tilix"
+        cursorView.feed(text: "\u{1B}[H\u{1B}]8;;\(link)\u{7}Milix\u{1B}]8;;\u{7}")
+        let linkPoint = cursorView.convert(NSPoint(x: 2, y: cursorView.bounds.maxY - 2), to: nil)
+        let linkMenu = try XCTUnwrap(cursorView.menu(for: mouse(.rightMouseDown, at: linkPoint)))
+        XCTAssertEqual(linkMenu.items.first?.title, UIStrings.text("Open Link"))
+        let copyAddress = try XCTUnwrap(linkMenu.items.first { $0.title == UIStrings.text("Copy Link Address") })
+        XCTAssertTrue(app.sendAction(try XCTUnwrap(copyAddress.action), to: copyAddress.target, from: copyAddress))
+        ownedChangeCount = pasteboard.changeCount
+        XCTAssertEqual(pasteboard.string(forType: .string), link)
+        settings.terminalTitleStyle = .none
+        XCTAssertNotNil(try contextMenu(for: active).items.first { $0.tag == TerminalAction.close.rawValue })
+        settings.terminalTitleStyle = .normal
+        try chooseContextAction(.splitRight, on: active)
         let second = try XCTUnwrap(session.activeTerminal)
-        session.addTerminal(relativeTo: second.uuid, orientation: .vertical, side: .after)
+        session.focus(uuid: first)
+        try chooseContextAction(.splitDown, on: second)
         let third = try XCTUnwrap(session.activeTerminal)
         XCTAssertEqual(session.terminalUUIDs(), [first, second.uuid, third.uuid])
         XCTAssertTrue(second.isRunning)
@@ -346,17 +378,17 @@ final class TerminalIntegrationTests: XCTestCase {
         let rootHandle = try XCTUnwrap(session.layoutView.subviews.compactMap { $0 as? SessionSplitHandleView }
             .first { $0.orientation == .horizontal })
         let pointer = rootHandle.convert(NSPoint(x: rootHandle.bounds.midX, y: rootHandle.bounds.midY), to: nil)
-        func mouse(_ type: NSEvent.EventType, at location: NSPoint) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0,
-                                            windowNumber: window.windowNumber, context: nil,
-                                            eventNumber: 0, clickCount: 1, pressure: 1))
-        }
         let beforeDrag = try XCTUnwrap(session.layoutView.paneFrames[first]?.width)
         rootHandle.mouseDown(with: try mouse(.leftMouseDown, at: pointer))
         rootHandle.mouseDragged(with: try mouse(.leftMouseDragged, at: NSPoint(x: pointer.x + 25, y: pointer.y)))
         XCTAssertGreaterThan(try XCTUnwrap(session.layoutView.paneFrames[first]?.width), beforeDrag)
 
-        session.synchronizeInput = true
+        let sync = try XCTUnwrap(appWindow.toolbarActionsMenu().items.first {
+            $0.representedObject as? String == "session-synchronize-input"
+        })
+        XCTAssertEqual(sync.state, .off)
+        XCTAssertTrue(app.sendAction(try XCTUnwrap(sync.action), to: sync.target, from: sync))
+        XCTAssertTrue(session.synchronizeInput)
         third.synchronizeInputOverride = false
         let sharedOutput = folder.appendingPathComponent("synchronized")
         type("print -r -- $TILIX_ID >> '" + sharedOutput.path + "'")

@@ -169,6 +169,25 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
             super.mouseDown(with: event)
         }
 
+        var onContextMenu: ((TerminalMenuLink?) -> NSMenu?)?
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            guard let onContextMenu else { return super.menu(for: event) }
+            window?.makeFirstResponder(self)
+            let point = event.locationInWindow
+            if let (line, offset) = lineAndOffset(at: point),
+               let match = matcher.find(in: line, utf16Offset: offset), let address = match.groups.first {
+                return onContextMenu(TerminalMenuLink(address: address) { [weak self] in self?.onCustomLink?(match) })
+            }
+            guard let cell = cell(at: point),
+                  let link = getTerminal().link(at: .screen(cell), mode: .explicitAndImplicit)
+            else { return onContextMenu(nil) }
+            return onContextMenu(TerminalMenuLink(address: link) { [weak self] in
+                guard let self else { return }
+                requestOpenLink(source: self, link: link, params: [:])
+            })
+        }
+
         override func mouseUp(with event: NSEvent) {
             defer { mouseOrigin = nil }
             let point = event.locationInWindow
@@ -192,7 +211,7 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
             }
         }
 
-        private func lineAndOffset(at point: NSPoint) -> (String, Int)? {
+        private func cell(at point: NSPoint) -> SwiftTerm.Position? {
             let state = getTerminal()
             guard state.cols > 0, state.rows > 0 else { return nil }
             let local = convert(point, from: nil)
@@ -201,9 +220,14 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
             guard width > 0, height > 0, local.x >= 0, local.y >= 0, local.y <= bounds.height else { return nil }
             let row = Int((bounds.height - local.y) / height)
             let column = Int(local.x / width)
-            guard column < state.cols, let line = state.getLine(row: row) else { return nil }
+            guard column < state.cols, row < state.rows else { return nil }
+            return SwiftTerm.Position(col: column, row: row)
+        }
+
+        private func lineAndOffset(at point: NSPoint) -> (String, Int)? {
+            guard let cell = cell(at: point), let line = getTerminal().getLine(row: cell.row) else { return nil }
             let text = line.translateToString(trimRight: true, skipNullCellsFollowingWide: true)
-            let prefix = column == 0 ? "" : line.translateToString(endCol: column, skipNullCellsFollowingWide: true)
+            let prefix = cell.col == 0 ? "" : line.translateToString(endCol: cell.col, skipNullCellsFollowingWide: true)
             return (text, prefix.utf16.count)
         }
 
@@ -253,6 +277,10 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
     private var blinkMode: CursorBlinkMode = .off
     let uuid: String
     var view: NSView { terminalView }
+    var onContextMenu: ((TerminalMenuLink?) -> NSMenu?)? {
+        get { terminalView.onContextMenu }
+        set { terminalView.onContextMenu = newValue }
+    }
     var columns: Int { terminalView.getTerminal().cols }
     var rows: Int { terminalView.getTerminal().rows }
     var isRunning: Bool { terminalView.process.running }

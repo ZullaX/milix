@@ -139,11 +139,24 @@ final class AppWindowIntegrationTests: XCTestCase {
             .flatMap(\.items).first { $0.representedObject as? String == "session-synchronize-input" })
         XCTAssertEqual(inputItem.title, UIStrings.text("Synchronize Input"))
         XCTAssertEqual(inputItem.state, .off)
-        XCTAssertTrue(controller.performAction("session-synchronize-input"))
+
+        let toolbar = try XCTUnwrap(button.superview as? NSStackView)
+        XCTAssertEqual(toolbar.arrangedSubviews.suffix(2).map(\.identifier?.rawValue), ["terminal-find", "actions"])
+        let actions = controller.toolbarActionsMenu()
+        XCTAssertEqual(actions.items.map { $0.representedObject as? String }, [
+            "app-new-window", nil, "session-open", "session-save", "session-save-as", nil,
+            "session-name", "session-synchronize-input", nil, "app-preferences", "app-shortcuts", "app-about"
+        ])
+        XCTAssertEqual(actions.items.filter(\.isSeparatorItem).count, 3)
+        let toolbarInput = try XCTUnwrap(actions.items.first { $0.representedObject as? String == "session-synchronize-input" })
+        XCTAssertEqual(toolbarInput.state, .off)
+        XCTAssertTrue(app.sendAction(try XCTUnwrap(toolbarInput.action), to: toolbarInput.target, from: toolbarInput))
         XCTAssertTrue(first.synchronizeInput)
         XCTAssertEqual(inputItem.state, .on)
+        XCTAssertEqual(controller.toolbarActionsMenu().items.first { $0.representedObject as? String == "session-synchronize-input" }?.state, .on)
         XCTAssertTrue(controller.performAction("win-switch-to-session-1"))
         XCTAssertTrue(controller.activeSession === second)
+        XCTAssertEqual(controller.toolbarActionsMenu().items.first { $0.representedObject as? String == "session-synchronize-input" }?.state, .off)
         controller.reorderSession(from: 1, to: 0)
         XCTAssertEqual(controller.sessions.map(\.uuid), [second.uuid, first.uuid])
         XCTAssertTrue(controller.activeSession === second)
