@@ -6,6 +6,48 @@ import XCTest
 
 final class TerminalIntegrationTests: XCTestCase {
     @MainActor
+    func testScrollbarRepresentsEachPanesHistory() throws {
+        _ = NSApplication.shared
+        let engine = SwiftTermEngine()
+        let other = SwiftTermEngine()
+        for pane in [engine, other] {
+            pane.configureDisplay(showScrollbar: true, boldIsBright: true, scrollOnInput: false, scrollOnOutput: false)
+            pane.setOverlayScrollbar(true)
+        }
+        let columns = engine.columns
+        let scroller = try XCTUnwrap(engine.view.subviews.compactMap { $0 as? NSScroller }.first)
+        let otherScroller = try XCTUnwrap(other.view.subviews.compactMap { $0 as? NSScroller }.first)
+        XCTAssertEqual(scroller.alphaValue, 0)
+        XCTAssertEqual(otherScroller.alphaValue, 0)
+        defer { engine.terminate() }
+        try engine.spawn(command: ["/bin/sh", "-c",
+                                   #"i=0; while [ "$i" -lt 100 ]; do echo line; i=$((i + 1)); done; read value; while [ "$i" -lt 300 ]; do echo line; i=$((i + 1)); done"#],
+                         workingDirectory: nil, environment: [:])
+        XCTAssertTrue(waitFor { scroller.isEnabled && scroller.alphaValue == 1 })
+        XCTAssertEqual(engine.columns, columns)
+        XCTAssertEqual(scroller.scrollerStyle, .legacy)
+        XCTAssertGreaterThan(scroller.knobProportion, 0)
+        let initialSize = scroller.knobProportion
+        XCTAssertLessThan(initialSize, 1)
+        engine.feedWireBytes(Data("\n".utf8))
+        XCTAssertTrue(waitFor { !engine.isRunning && scroller.knobProportion < initialSize })
+        XCTAssertEqual(scroller.doubleValue, 1, accuracy: 0.001)
+        engine.scroll(lines: -50)
+        XCTAssertGreaterThan(scroller.doubleValue, 0)
+        XCTAssertLessThan(scroller.doubleValue, 1)
+        engine.scroll(lines: -1_000)
+        XCTAssertEqual(scroller.doubleValue, 0, accuracy: 0.001)
+        let terminalView = try XCTUnwrap(engine.view as? TerminalView)
+        terminalView.feed(text: "\u{1B}[?1049h")
+        XCTAssertEqual(scroller.alphaValue, 0)
+        terminalView.feed(text: "\u{1B}[?1049l")
+        XCTAssertEqual(scroller.alphaValue, 1)
+        XCTAssertEqual(otherScroller.alphaValue, 0)
+        engine.configureDisplay(showScrollbar: false, boldIsBright: true, scrollOnInput: false, scrollOnOutput: false)
+        XCTAssertTrue(scroller.isHidden)
+    }
+
+    @MainActor
     func testLivePTYDecodesANSI256AndTrueColor() throws {
         _ = NSApplication.shared
         let engine = SwiftTermEngine()

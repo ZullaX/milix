@@ -49,6 +49,18 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
         }
 
         private var growsHistory = false
+        var showsHistoryScroller = true
+        var usesAutomaticHistoryScroller = true
+
+        func refreshHistoryScroller() {
+            guard let scroller = subviews.first(where: { $0 is NSScroller }) as? NSScroller else { return }
+            // The overlay style fades independently of the amount of history. Keep its narrow
+            // gutter, but draw a persistent native thumb while scrollback is available.
+            if scroller.scrollerStyle != .legacy { scroller.scrollerStyle = .legacy }
+            let visible: CGFloat = !usesAutomaticHistoryScroller || canScroll ? 1 : 0
+            if scroller.isHidden == showsHistoryScroller { scroller.isHidden = !showsHistoryScroller }
+            if scroller.alphaValue != visible { scroller.alphaValue = visible }
+        }
 
         func setHistoryLimit(_ lines: Int) {
             let terminal = getTerminal()
@@ -56,11 +68,18 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
             let capacity = growsHistory ? max(1024, terminal.options.scrollback) : lines
             if capacity != terminal.options.scrollback { changeScrollback(capacity) }
             reserveNormalScroll()
+            refreshHistoryScroller()
         }
 
         override func scrolled(source: Terminal, yDisp: Int) {
             reserveNormalScroll(in: source)
             super.scrolled(source: source, yDisp: yDisp)
+            refreshHistoryScroller()
+        }
+
+        override func bufferActivated(source: Terminal) {
+            super.bufferActivated(source: source)
+            refreshHistoryScroller()
         }
 
         private func reserveNormalScroll(in source: Terminal? = nil) {
@@ -110,6 +129,7 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
         override func setFrameSize(_ newSize: NSSize) {
             if growsHistory && newSize != .zero { reserveHistoryForResize(width: newSize.width, cellWidth: caretFrame.width) }
             super.setFrameSize(newSize)
+            refreshHistoryScroller()
         }
 
         func setTerminalFont(_ newFont: NSFont) {
@@ -249,6 +269,7 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
             onOutputBytes?(decoded)
             if let onShellSignal { signalParser.collect(decoded).forEach(onShellSignal) }
             if scrollOnOutput { scrollTo(row: Int.max) }
+            refreshHistoryScroller()
         }
 
         override func send(source: TerminalView, data: ArraySlice<UInt8>) {
@@ -461,7 +482,9 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
 
     func setReadOnly(_ readOnly: Bool) { terminalView.readOnly = readOnly }
     func setOverlayScrollbar(_ enabled: Bool) {
+        terminalView.usesAutomaticHistoryScroller = enabled
         terminalView.scrollerStyle = enabled ? .overlay : .legacy
+        terminalView.refreshHistoryScroller()
         terminalView.setFrameSize(terminalView.frame.size)
     }
 
@@ -476,7 +499,8 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
         terminalView.useBrightColors = boldIsBright
         terminalView.scrollOnInput = scrollOnInput
         terminalView.scrollOnOutput = scrollOnOutput
-        terminalView.subviews.compactMap { $0 as? NSScroller }.first?.isHidden = !showScrollbar
+        terminalView.showsHistoryScroller = showScrollbar
+        terminalView.refreshHistoryScroller()
         terminalView.setFrameSize(terminalView.frame.size)
     }
 
@@ -488,6 +512,7 @@ final class SwiftTermEngine: TerminalWidgetEngine, LocalProcessTerminalViewDeleg
         } else {
             terminalView.feed(text: "\u{1B}[!p")
         }
+        terminalView.refreshHistoryScroller()
     }
 
     func scroll(lines: Int) {
