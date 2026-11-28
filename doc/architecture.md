@@ -4,6 +4,7 @@
 
 - [MilixCore](../Sources/MilixCore/) хранит модели, настройки, CLI, правила выбора профилей и форматы данных. Здесь проверяются разбор и сериализация независимо от окна.
 - [Milix](../Sources/MilixApp/) связывает AppKit с MilixCore и SwiftTerm. Здесь находятся окна, фокус, меню, жизненный цикл PTY и интеграция macOS.
+- [SwiftTerm 1.19.0](../Vendor/SwiftTerm/README.md) входит в репозиторий как локальный Swift-пакет. Патч Milix добавляет управление reflow независимо от истории и расчёт размера сетки по текущим метрикам ячейки.
 - [MilixTests](../Tests/MilixTests/) покрывает модели и реальные сценарии. Часть тестов использует AppKit, PTY, системный буфер обмена или Связку ключей.
 
 ## Запуск и маршрутизация
@@ -26,6 +27,6 @@
 
 - **Боковая панель и миниатюры.** [SidebarViewController](../Sources/MilixApp/Window/SidebarViewController.swift) показывает переключатель поверх терминала. Таймер окна объединяет обновления миниатюр. `SessionController.captureThumbnail` использует рендерер SwiftTerm для изображения ячеек.
 - **Синхронный ввод.** Режим включается на уровне сеанса. У каждой панели есть отдельный флаг участия. Отправка начинается в `TerminalViewController.broadcast`, фильтрация получателей проходит в сеансе и при получении. Копии ввода отправляются в PTY напрямую, чтобы событие не разошлось по кругу.
-- **Перетаскивание.** [SessionDragCoordinator](../Sources/MilixApp/Session/SessionDragCoordinator.swift) и [SessionDragPreview](../Sources/MilixApp/Session/SessionDragPreview.swift) отвечают за данные и превью жеста. Проверьте владельца объекта и фокус после завершения или отмены.
+- **Перетаскивание.** Когда вкладка покидает полосу, [LiveSessionDragWindow](../Sources/MilixApp/Session/LiveSessionDragWindow.swift) временно размещает представление живого сеанса в окне под указателем. Milix определяет цель по результату системного hit test. [SessionDragCoordinator](../Sources/MilixApp/Session/SessionDragCoordinator.swift) и [SessionDragPreview](../Sources/MilixApp/Session/SessionDragPreview.swift) обеспечивают данные и снимок для других жестов переноса. Проверьте владельца объекта и фокус после завершения или отмены.
 - **Настройки и тема.** [AppSettings](../Sources/MilixCore/Settings/AppSettings.swift) и [KeybindingsStore](../Sources/MilixCore/Settings/KeybindingsStore.swift) используют UserDefaults. [ProfileStore](../Sources/MilixCore/Settings/ProfileStore.swift) хранит профили в Application Support. Терминал разрешает системные цвета в теме своего окна, явные цвета профиля задаются отдельно.
 - **Файлы.** [SessionFileService](../Sources/MilixCore/Session/SessionFileService.swift) обслуживает открытие, сохранение и недавние файлы. [SessionSerializer](../Sources/MilixCore/Session/SessionSerializer.swift) кодирует JSON `.tilix`. Пример прежнего формата находится в [Tests/Fixtures](../Tests/Fixtures/).

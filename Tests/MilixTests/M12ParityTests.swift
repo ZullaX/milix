@@ -20,42 +20,37 @@ final class M12ParityTests: XCTestCase {
         XCTAssertTrue(matches(":~/Documents", directory: NSHomeDirectory() + "/Documents/work"))
     }
 
-    func testTriggersUseCSVAndRecentLinesAcrossChunks() {
-        var engine = TriggerEngine(entries: [
+    func testTriggersUseCSVAndIgnorePreviouslyProcessedText() {
+        let engine = TriggerEngine(entries: [
             #""build,([0-9]+)",UpdateBadge,"Run $1""#,
-            #""build,([0-9]+)",UpdateTitle,"Build $0""#,
+            #""build,([0-9]+)",UpdateTitle,"Build $0 / $-1""#,
             #"invalid[,UpdateTitle,ignored"#
         ])
-        XCTAssertTrue(engine.receive(Array("\u{1B}]2;build,90\u{7}build,".utf8)[...]).isEmpty)
-        let matches = engine.receive(Array("41\r\nbuild,\u{1B}[32m42\u{1B}[0m\r\n".utf8)[...], maximumLines: 1)
+        let matches = engine.matches(in: "build,41\nbuild,42\n", after: "build,41\n".utf16.count)
         XCTAssertEqual(matches.map(\.action), [.badge, .title])
-        XCTAssertEqual(matches.map { $0.substitute($0.template) }, ["Run 42", "Build build,42"])
+        XCTAssertEqual(matches.map { $0.substitute($0.template) }, ["Run 42", "Build build,42 / build,42"])
     }
 
-    func testMultilineTriggersKeepContextAndIgnoreRepeatedAndAlternateOutput() {
-        var engine = TriggerEngine(entries: [
+    func testTriggerBatchIncludesAllMatchesInOutputOrder() {
+        let engine = TriggerEngine(entries: [
+            #"^event ([0-9]+)$,UpdateTitle,$1"#,
+            #"^event ([0-9]+)$,UpdateBadge,$1"#
+        ])
+        let text = (1...120).map { "event \($0)\n" }.joined()
+        let matches = engine.matches(in: text, after: 0)
+        XCTAssertEqual(matches.map(\.action), Array(repeating: [.title, .badge], count: 120).flatMap { $0 })
+        XCTAssertEqual(matches.map { $0.substitute($0.template) }, (1...120).flatMap { [String($0), String($0)] })
+    }
+
+    func testMultilineTriggersKeepContextAcrossTheCursorBoundary() {
+        let engine = TriggerEngine(entries: [
             #"^begin\nstatus:([0-9]+)$,UpdateBadge,Build $1"#,
             #"(?s)^begin.*status:([0-9]+)\n.*,UpdateTitle,Result $1"#
         ])
-        func receive(_ value: String, limit: Int? = nil) -> [String] {
-            engine.receive(Array(value.utf8)[...], maximumLines: limit).map { $0.substitute($0.template) }
-        }
-        XCTAssertEqual(receive("begin\r\nsta"), [])
-        XCTAssertEqual(receive("tus:42\r\n"), ["Build 42", "Result 42"])
-        XCTAssertEqual(receive("more\n"), [])
-        XCTAssertEqual(receive("\u{1B}[?1049hbegin\nstatus:43\n\u{1B}[?1049l"), [])
-        XCTAssertEqual(receive("begin\nstatus:44\n", limit: 1), [])
-        XCTAssertEqual(receive("begin\nstatus:45\n", limit: 2), ["Build 45", "Result 45"])
-    }
-
-    func testPendingPromptMatchesAndIsNotRepeatedWhenLineCompletes() {
-        var engine = TriggerEngine(entries: [#"^build-start\nPassword: $,UpdateBadge,Awaiting password"#])
-        XCTAssertTrue(engine.receive(Array("build-start\nPass".utf8)[...]).isEmpty)
-        XCTAssertTrue(engine.flushPendingLine().isEmpty)
-        XCTAssertTrue(engine.receive(Array("word: ".utf8)[...]).isEmpty)
-        XCTAssertEqual(engine.flushPendingLine().map(\.template), ["Awaiting password"])
-        XCTAssertTrue(engine.flushPendingLine().isEmpty)
-        XCTAssertTrue(engine.receive(Array("\r\n".utf8)[...]).isEmpty)
+        let text = "begin\nstatus:42\n"
+        let matches = engine.matches(in: text, after: "begin\nsta".utf16.count)
+        XCTAssertEqual(matches.map { $0.substitute($0.template) }, ["Build 42", "Result 42"])
+        XCTAssertTrue(engine.matches(in: text, after: text.utf16.count).isEmpty)
     }
 
     func testEnglishAndRussianResourcesHaveMenuAndPreferencesStrings() {
@@ -93,10 +88,16 @@ final class M12ParityTests: XCTestCase {
         settings.useTabs = true
         settings.appTitle = "${username}@${hostname} ${directory}"
         settings.sessionName = "${hostname} ${directory}"
-        settings.triggers = [#"^build-start\nbuild:([0-9]+)$,UpdateBadge,Build $1"#]
+        settings.triggers = [
+            #"^build-start\nbuild:([0-9]+)$,UpdateBadge,Build $1"#,
+            #"^build:42$,PlayBell,"#,
+            #"^STATE local (.+)$,UpdateState,hostname=;directory=$1"#,
+            #"^(?:Overwritten|alt-only)$,UpdateTitle,Unexpected trigger"#
+        ]
         let store = ProfileStore()
         var automatic = store.createProfile(name: "Build")
         automatic.automaticSwitch = ["build.invalid:/srv/build"]
+        automatic.terminalBell = .icon
         automatic.badgeColorSet = true
         automatic.badgeColor = "#AE3412"
         automatic.badgePosition = .southwest
@@ -113,13 +114,16 @@ final class M12ParityTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         let session = try XCTUnwrap(controller.activeSession)
         let terminal = try XCTUnwrap(session.activeTerminal)
-        let badge = try XCTUnwrap((terminal.view as? TerminalChromeView)?.badgeOverlay)
+        let chrome = try XCTUnwrap(terminal.view as? TerminalChromeView)
+        let badge = chrome.badgeOverlay
         let input = try XCTUnwrap(terminal.terminalView as? NSTextInputClient)
         try AppKitSmokeDisplay.assertPlacement(window)
         terminal.overrideTitle = "Fixed prompt"
         let initialColor = (terminal.terminalView as? TerminalView)?.nativeForegroundColor
+        let inheritedDirectory = folder.appendingPathComponent("trigger directory", isDirectory: true)
+        try FileManager.default.createDirectory(at: inheritedDirectory, withIntermediateDirectories: true)
         let localUpdate = "printf '\\033]7;file://localhost%s\\007' " + Bookmark.quote(folder.path) + "; "
-        input.insertText(localUpdate + #"printf '\033]7;file://alice@build.invalid/srv/build/sub\007'; printf 'build-start\n'; sleep 0.1; printf 'build:42'; sleep 5"# + "\r",
+        input.insertText(localUpdate + #"printf '\033]7;file://alice@build.invalid/srv/build/sub\007'; printf 'build-start\n'; sleep 0.1; printf '\033[?1049halt-only\n'; sleep 0.1; printf '\033[?1049l'; printf 'Overwritten\r\033[Kbuild:42\n'; read _; printf 'STATE local %s\n' "# + Bookmark.quote(inheritedDirectory.path) + "; read _\r",
                          replacementRange: NSRange(location: NSNotFound, length: 0))
         let deadline = Date().addingTimeInterval(4)
         while Date() < deadline && (terminal.profileID != automatic.id || badge.label.stringValue != "Build 42") {
@@ -131,6 +135,7 @@ final class M12ParityTests: XCTestCase {
         XCTAssertNotEqual((terminal.terminalView as? TerminalView)?.nativeForegroundColor, initialColor)
         XCTAssertFalse(badge.isHidden)
         XCTAssertEqual(badge.label.stringValue, "Build 42")
+        XCTAssertTrue(chrome.bellIndicator.isHidden)
         XCTAssertEqual(badge.label.font?.pointSize, 19)
         XCTAssertEqual(badge.label.textColor?.usingColorSpace(.sRGB)?.redComponent ?? 0, 174.0 / 255, accuracy: 0.001)
         window.contentView?.layoutSubtreeIfNeeded()
@@ -144,6 +149,7 @@ final class M12ParityTests: XCTestCase {
         }
         XCTAssertTrue(tabTitles(in: controller.tabs).contains("build.invalid /srv/build/sub"))
         XCTAssertEqual(terminal.currentDirectory, "/srv/build/sub")
+        XCTAssertEqual(terminal.fileBrowserDirectory?.standardizedFileURL, folder.standardizedFileURL)
         XCTAssertEqual(terminal.snapshot().directory, folder.path)
         session.addTerminal(relativeTo: terminal.uuid, orientation: .horizontal, side: .after)
         let split = try XCTUnwrap(session.activeTerminal)
@@ -153,8 +159,54 @@ final class M12ParityTests: XCTestCase {
         XCTAssertFalse(window.title.contains("build.invalid"))
         session.focus(uuid: terminal.uuid)
         XCTAssertEqual(window.title, "alice@build.invalid /srv/build/sub")
+        input.insertText("continue\r", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let returnDeadline = Date().addingTimeInterval(4)
+        while Date() < returnDeadline && terminal.profileID == automatic.id {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        XCTAssertEqual(terminal.profileID, store.defaultProfileID)
+        XCTAssertEqual(terminal.currentDirectory, inheritedDirectory.path)
+        XCTAssertEqual(terminal.fileBrowserDirectory?.standardizedFileURL, inheritedDirectory.standardizedFileURL)
+        XCTAssertEqual(terminal.snapshot().directory, inheritedDirectory.path)
+        session.addTerminal(relativeTo: terminal.uuid, orientation: .horizontal, side: .after)
+        XCTAssertEqual(session.activeTerminal?.localWorkingDirectory, inheritedDirectory.path)
+        XCTAssertEqual(terminal.reportedLocation.hostname, LocalHost.name)
+        XCTAssertEqual(terminal.reportedLocation.username, NSUserName())
         window.close()
         XCTAssertFalse(app.windows.contains { $0 === window && $0.isVisible })
+    }
+
+    @MainActor
+    func testRunProcessTriggerFeedsBothOutputStreamsToLivePTY() throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let previous = PathConfiguration.current
+        PathConfiguration.current = PathConfiguration(applicationSupport: folder)
+        let suite = "Milix.Tests.TriggerOutput." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            PathConfiguration.current = previous
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let settings = AppSettings(defaults: defaults)
+        settings.triggers = [#"^RUN-TRIGGER$,RunProcess,/bin/sh -c 'printf out; printf err >&2'"#]
+        let profiles = ProfileStore()
+        let panel = TerminalViewController(state: TerminalState(profileID: profiles.defaultProfileID, directory: folder.path),
+                                           profiles: profiles, settings: settings)
+        _ = panel.view
+        let receipt = folder.appendingPathComponent("trigger-output")
+        let shell = #"stty raw -echo; printf 'RUN-TRIGGER\r\n'; exec cat > "# + Bookmark.quote(receipt.path)
+        panel.overrideCommand = "/bin/sh -c " + Bookmark.quote(shell)
+        try panel.start()
+        defer { panel.terminate() }
+
+        let expected = Data("outerr".utf8)
+        let deadline = Date().addingTimeInterval(4)
+        while Date() < deadline && (try? Data(contentsOf: receipt)) != expected {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        XCTAssertEqual(try Data(contentsOf: receipt), expected)
     }
 
     @MainActor

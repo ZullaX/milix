@@ -1,0 +1,4 @@
+module CPcre2 {
+    header "shim.h"
+    export *
+}

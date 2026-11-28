@@ -44,7 +44,7 @@
 "Confirm close of multiple sessions" = "Подтверждать закрытие нескольких сеансов";
 "Confirm close while processes are running" = "Подтверждать закрытие при запущенных процессах";
 "Confirm profile deletion" = "Подтверждать удаление профиля";
-"Middle-click closes tabs and sessions" = "Закрывать вкладки и сеансы средней кнопкой мыши";
+"Middle-click closes terminals and sessions" = "Закрывать терминалы и сеансы средней кнопкой мыши";
 "Monitor terminal processes" = "Следить за процессами терминала";
 "Notify when processes finish" = "Уведомлять о завершении процессов";
 "Input and Clipboard" = "Ввод и буфер обмена";
@@ -54,7 +54,7 @@
 "Copy on selection" = "Копировать при выделении";
 "Warn before unsafe paste" = "Предупреждать о небезопасной вставке";
 "Use advanced paste by default" = "Использовать расширенную вставку по умолчанию";
-"Remove first character when pasting" = "Удалять первый символ при вставке";
+"Remove leading shell prompt marker when pasting" = "Убирать начальный символ приглашения оболочки при вставке";
 "Strip trailing whitespace" = "Удалять пробельные символы в конце строк";
 "Convert tabs to spaces" = "Заменять табуляцию пробелами";
 "Spaces per tab" = "Пробелов в табуляции";
@@ -351,3 +351,57 @@
 "Move to Trash" = "Переместить в Корзину";
 "Keep Disk Image" = "Оставить образ";
 "Could not remove the Milix installer" = "Не удалось удалить установщик Milix";
+
+"Edit Profile" = "Изменить профиль";
+
+"Edit Encodings" = "Настроить кодировки";
+
+"Notifications" = "Уведомления";
+
+"New output" = "Новый вывод";
+
+"Rename Window" = "Переименовать окно";
+"Rename Window…" = "Переименовать окно…";
+"Variables" = "Переменные";
+"Require Control to edit the window title" = "Требовать Control для редактирования заголовка окна";
+"Icon title" = "Заголовок значка";
+"Terminal count" = "Число терминалов";
+"Terminal number" = "Номер терминала";
+"Active terminal title" = "Заголовок активного терминала";
+"Application name" = "Имя приложения";
+"Session name" = "Имя сеанса";
+"Session number" = "Номер сеанса";
+"Session count" = "Число сеансов";
+"Assistants" = "Помощники";
+"Other" = "Прочее";
+"Clipboard" = "Буфер обмена";
+"Show File Browser…" = "Показать в Finder…";
+
+"Open menu with F10" = "Открывать меню клавишей F10";
+
+"Import Tilix Profiles…" = "Импортировать профили Tilix…";
+
+"Import Tilix Settings…" = "Импортировать настройки Tilix…";
+"Could Not Import Tilix Settings" = "Не удалось импортировать настройки Tilix";
+
+"Import Tilix Shortcuts…" = "Импортировать сочетания Tilix…";
+"Could Not Assign Shortcut" = "Не удалось назначить сочетание";
+"Cannot assign the imported shortcut for %@." = "Не удалось назначить импортированное сочетание для %@.";
+
+"Import commands and input triggers" = "Импортировать команды и триггеры ввода";
+"Imported rules can run commands, send text, or open the password picker." = "Импортированные правила могут запускать команды, отправлять текст или открывать выбор пароля.";
+"Milix Custom Notification" = "Пользовательское уведомление Milix";
+
+"Remote File URI Unsupported" = "Ссылка на удалённый файл не поддерживается";
+"File links can only open files stored on this Mac." = "По файловым ссылкам можно открывать только файлы на этом Mac.";
+
+"A process is still running in another Milix window." = "В другом окне Milix всё ещё выполняется процесс.";
+"Another Milix window has multiple open sessions." = "В другом окне Milix открыто несколько сеансов.";
+
+"Close Terminal?" = "Закрыть терминал?";
+"A process is still running in this terminal." = "В этом терминале всё ещё выполняется процесс.";
+
+"Terminal Activity" = "Активность терминала";
+
+"Fix terminal grid" = "Фиксировать сетку терминала";
+"Unlock terminal grid" = "Снять фиксацию сетки терминала";

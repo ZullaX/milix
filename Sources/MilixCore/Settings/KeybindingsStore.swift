@@ -43,6 +43,11 @@ package struct KeybindingsStore {
         saveToDefaults()
     }
 
+    package mutating func setShortcuts(_ values: [String: String]) {
+        bindings.merge(values) { _, value in value }
+        saveToDefaults()
+    }
+
     /// Resets all accelerators to their gschema defaults and persists.
     package mutating func resetToDefaults() {
         bindings = Self.defaultsForAllKeys()

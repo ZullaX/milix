@@ -29,10 +29,12 @@ final class PreferencesWindowController: NSWindowController {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(profileID: String? = nil) {
+    func show(profileID: String? = nil, editingEncodings: Bool = false) {
         if let profileID {
             selection.requestedProfile = profileID
             selection.tab = "profiles"
+        } else if editingEncodings {
+            selection.tab = "encodings"
         }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -50,7 +52,8 @@ private struct PreferencesView: View {
         ("quake", "Quake", "rectangle.topthird.inset.filled"),
         ("shortcuts", "Shortcuts", "keyboard"),
         ("profiles", "Profiles", "person.crop.rectangle"),
-        ("advanced", "Advanced", "slider.horizontal.3")
+        ("advanced", "Advanced", "slider.horizontal.3"),
+        ("encodings", "Encodings", "character.book.closed")
     ]
 
     var body: some View {
@@ -86,6 +89,7 @@ private struct PreferencesView: View {
         case "quake": GlobalPreferencesView(settings: settings, page: .quake)
         case "shortcuts": KeybindingsPreferencesView()
         case "profiles": ProfileListView(profiles: profiles, settings: settings, requestedSelection: $selection.requestedProfile)
+        case "encodings": GlobalPreferencesView(settings: settings, page: .encodings)
         case "advanced": GlobalPreferencesView(settings: settings, page: .advanced)
         default: GlobalPreferencesView(settings: settings, page: .behavior)
         }

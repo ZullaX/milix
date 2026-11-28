@@ -6,11 +6,14 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         var dragTabs: SessionTabBarView? { owner?.pairedTabs }
         var onMiddleClick: ((Int) -> Void)?
         override func keyDown(with event: NSEvent) {
+            if owner?.handleNavigationKey(event) == true { return }
             switch event.keyCode {
-            case 53: owner?.onDismiss?()
             case 36, 76: owner?.openSelectedSession()
             default: super.keyDown(with: event)
             }
+        }
+        override func keyUp(with event: NSEvent) {
+            if owner?.handleNavigationKey(event) != true { super.keyUp(with: event) }
         }
         override func otherMouseDown(with event: NSEvent) {
             if event.buttonNumber == 2 { onMiddleClick?(row(at: convert(event.locationInWindow, from: nil))) }
@@ -38,6 +41,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         private let title = NSTextField(labelWithString: "")
         let preview = NSImageView()
         private let closeButton = NSButton()
+        private let badge = NSTextField(labelWithString: "")
         var onClose: (() -> Void)?
 
         override init(frame: NSRect) {
@@ -47,7 +51,16 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             preview.imageScaling = .scaleProportionallyUpOrDown
             let thumbnail = NSView()
             thumbnail.addSubview(preview)
+            thumbnail.addSubview(badge)
             thumbnail.addSubview(closeButton)
+            badge.identifier = NSUserInterfaceItemIdentifier("session-notification-count")
+            badge.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            badge.textColor = .labelColor
+            badge.wantsLayer = true
+            badge.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.9).cgColor
+            badge.layer?.cornerRadius = 4
+            badge.setAccessibilityLabel(UIStrings.text("Notifications"))
+            badge.translatesAutoresizingMaskIntoConstraints = false
             preview.translatesAutoresizingMaskIntoConstraints = false
             closeButton.translatesAutoresizingMaskIntoConstraints = false
             closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: UIStrings.text("Close Session"))
@@ -73,6 +86,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
                 preview.bottomAnchor.constraint(equalTo: thumbnail.bottomAnchor),
                 preview.leadingAnchor.constraint(equalTo: thumbnail.leadingAnchor),
                 preview.trailingAnchor.constraint(equalTo: thumbnail.trailingAnchor),
+                badge.topAnchor.constraint(equalTo: thumbnail.topAnchor, constant: 3),
+                badge.leadingAnchor.constraint(equalTo: thumbnail.leadingAnchor, constant: 3),
                 closeButton.topAnchor.constraint(equalTo: thumbnail.topAnchor, constant: 3),
                 closeButton.trailingAnchor.constraint(equalTo: thumbnail.trailingAnchor, constant: -3),
                 title.widthAnchor.constraint(equalTo: stack.widthAnchor)
@@ -84,7 +99,10 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         @objc private func closeSession() { onClose?() }
 
         func display(_ item: SessionListItem, image: NSImage?) {
-            title.stringValue = item.hasNotification ? "• " + item.name : item.name
+            title.stringValue = item.name
+            badge.isHidden = item.notifications.isEmpty
+            badge.stringValue = " \(item.notifications.count) "
+            badge.toolTip = item.notificationDetails
             preview.image = image
         }
     }
@@ -101,6 +119,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     var onTerminalDrop: ((TerminalViewController, String) -> Bool)?
     var onSelect: ((String) -> Void)?
     var onClose: ((String) -> Void)?
+    var onReorder: ((Int, Int) -> Void)?
 
     override func loadView() {
         table.owner = self
@@ -138,6 +157,32 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             table.scrollRowToVisible(index)
         }
+    }
+
+    func handleNavigationKey(_ event: NSEvent) -> Bool {
+        guard table.window?.firstResponder === table else { return false }
+        let modifiers = event.modifierFlags.intersection([.control, .command, .option, .shift])
+        if event.keyCode == 53 {
+            if event.type == .keyUp { onDismiss?() }
+            return true
+        }
+        if modifiers.isEmpty, let digits = event.characters?.utf8, digits.count == 1,
+           let digit = digits.first, (48...57).contains(digit) {
+            let index = (Int(digit - 48) + 9) % 10
+            // Selection happens on release so repeats do not reach the newly focused terminal.
+            if event.type == .keyUp, items.indices.contains(index) { onSelect?(items[index].uuid) }
+            return true
+        }
+        guard event.type == .keyDown, modifiers == .control,
+              event.keyCode == 116 || event.keyCode == 121 else { return false }
+        let index = table.selectedRow
+        let destination = index + (event.keyCode == 116 ? -1 : 1)
+        if items.indices.contains(index), items.indices.contains(destination), let onReorder {
+            onReorder(index, destination)
+            table.selectRowIndexes(IndexSet(integer: destination), byExtendingSelection: false)
+            table.scrollRowToVisible(destination)
+        }
+        return true
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { items.count }

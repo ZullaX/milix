@@ -1,24 +1,36 @@
 import Foundation
+import MilixCore
 
 final class ActionRouter {
     weak var window: AppWindowController?
-    var applicationAction: ((String, String?) -> Bool)?
+    var applicationAction: ((String, TerminalViewController?, CommandLineParams?, String?) -> Bool)?
 
     init(window: AppWindowController) { self.window = window }
 
     @discardableResult
-    func execute(actionId: String, targetTerminalUUID: String? = nil, parameter: String? = nil) -> Bool {
+    func execute(actionId: String, session: SessionController? = nil, terminalUUID: String? = nil,
+                 launch: CommandLineParams? = nil, parameter: String? = nil) -> Bool {
         guard let window else { return false }
         let id = actionId.replacingOccurrences(of: ".", with: "-")
-        if id.hasPrefix("app-") { return applicationAction?(id, parameter) ?? false }
+        if id.hasPrefix("app-") {
+            let session = session ?? window.activeSession
+            let source = terminalUUID.flatMap { session?.terminal(uuid: $0) } ?? session?.activeTerminal
+            return applicationAction?(id, source, launch, parameter) ?? false
+        }
+        if id == "terminal-profile-select" || id == "terminal-encoding-select" {
+            let session = session ?? window.activeSession
+            guard let target = terminalUUID.map({ session?.terminal(uuid: $0) }) ?? session?.activeTerminal,
+                  let parameter else { return false }
+            return id == "terminal-profile-select" ? target.chooseProfile(parameter) : target.chooseEncoding(parameter)
+        }
         if let action = Self.terminalActions[id] {
-            let session = window.activeSession
-            guard let target = targetTerminalUUID.flatMap({ session?.terminal(uuid: $0) }) ??
-                    (targetTerminalUUID == nil ? session?.activeTerminal : nil) else { return false }
+            let session = session ?? window.activeSession
+            guard let target = terminalUUID.flatMap({ session?.terminal(uuid: $0) }) ??
+                    (terminalUUID == nil ? session?.activeTerminal : nil) else { return false }
             target.perform(action)
             return true
         }
-        return window.performAction(id)
+        return window.performAction(id, session: session, terminalUUID: terminalUUID, launch: launch)
     }
 
     static let terminalActions: [String: TerminalAction] = [

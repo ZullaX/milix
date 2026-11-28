@@ -252,7 +252,7 @@ package struct Profile: Codable, Equatable, Identifiable {
             deleteBinding: .deleteSequence,
             cjkUtf8AmbiguousWidth: .narrow,
             terminalTitle: "${id}: ${title}",
-            selectByWordChars: "-,./?%&#:\"",
+            selectByWordChars: "-,./?%&#:_",
             exitAction: .close,
             loginShell: false,
             useCustomCommand: false,

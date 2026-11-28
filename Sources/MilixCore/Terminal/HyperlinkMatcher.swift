@@ -1,4 +1,5 @@
 import Foundation
+import TerminalPatterns
 
 package struct HyperlinkMatcher {
     package struct Match {
@@ -20,7 +21,7 @@ package struct HyperlinkMatcher {
     }
 
     private struct Rule {
-        let pattern: NSRegularExpression
+        let pattern: TerminalPattern
         let command: String
     }
 
@@ -28,22 +29,15 @@ package struct HyperlinkMatcher {
 
     package init(entries: [String]) {
         rules = entries.flatMap(Self.csv).compactMap { fields in
-            guard fields.count == 3, !fields[1].isEmpty,
-                  let expression = try? NSRegularExpression(
-                    pattern: fields[0], options: fields[2].lowercased() == "true" ? .caseInsensitive : []) else { return nil }
+            guard fields.count == 3, !fields[0].isEmpty, !fields[1].isEmpty,
+                  let expression = TerminalPattern(fields[0], caseSensitive: fields[2].lowercased() != "true") else { return nil }
             return Rule(pattern: expression, command: fields[1])
         }
     }
 
     package func find(in line: String, utf16Offset: Int) -> Match? {
-        let span = NSRange(line.startIndex..., in: line)
         for rule in rules {
-            guard let match = rule.pattern.matches(in: line, range: span).first(where: {
-                NSLocationInRange(utf16Offset, $0.range)
-            }) else { continue }
-            let groups = (0..<match.numberOfRanges).map { index in
-                Range(match.range(at: index), in: line).map { String(line[$0]) } ?? ""
-            }
+            guard let groups = rule.pattern.captureGroups(in: line, containingUTF16Offset: utf16Offset) else { continue }
             return Match(command: rule.command, groups: groups)
         }
         return nil

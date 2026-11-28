@@ -44,7 +44,7 @@
 "Confirm close of multiple sessions" = "Confirm close of multiple sessions";
 "Confirm close while processes are running" = "Confirm close while processes are running";
 "Confirm profile deletion" = "Confirm profile deletion";
-"Middle-click closes tabs and sessions" = "Middle-click closes tabs and sessions";
+"Middle-click closes terminals and sessions" = "Middle-click closes terminals and sessions";
 "Monitor terminal processes" = "Monitor terminal processes";
 "Notify when processes finish" = "Notify when processes finish";
 "Input and Clipboard" = "Input and Clipboard";
@@ -54,7 +54,7 @@
 "Copy on selection" = "Copy on selection";
 "Warn before unsafe paste" = "Warn before unsafe paste";
 "Use advanced paste by default" = "Use advanced paste by default";
-"Remove first character when pasting" = "Remove first character when pasting";
+"Remove leading shell prompt marker when pasting" = "Remove leading shell prompt marker when pasting";
 "Strip trailing whitespace" = "Strip trailing whitespace";
 "Convert tabs to spaces" = "Convert tabs to spaces";
 "Spaces per tab" = "Spaces per tab";
@@ -351,3 +351,54 @@
 "Move to Trash" = "Move to Trash";
 "Keep Disk Image" = "Keep Disk Image";
 "Could not remove the Milix installer" = "Could not remove the Milix installer";
+
+"Edit Profile" = "Edit Profile";
+
+"Edit Encodings" = "Edit Encodings";
+
+"Notifications" = "Notifications";
+
+"New output" = "New output";
+
+"Rename Window" = "Rename Window";
+"Rename Window…" = "Rename Window…";
+"Variables" = "Variables";
+"Require Control to edit the window title" = "Require Control to edit the window title";
+"Icon title" = "Icon title";
+"Terminal count" = "Terminal count";
+"Terminal number" = "Terminal number";
+"Active terminal title" = "Active terminal title";
+"Application name" = "Application name";
+"Session name" = "Session name";
+"Session number" = "Session number";
+"Session count" = "Session count";
+"Assistants" = "Assistants";
+"Other" = "Other";
+"Clipboard" = "Clipboard";
+"Show File Browser…" = "Show File Browser…";
+
+"Open menu with F10" = "Open menu with F10";
+
+"Import Tilix Profiles…" = "Import Tilix Profiles…";
+
+"Import Tilix Settings…" = "Import Tilix Settings…";
+"Could Not Import Tilix Settings" = "Could Not Import Tilix Settings";
+
+"Import Tilix Shortcuts…" = "Import Tilix Shortcuts…";
+"Could Not Assign Shortcut" = "Could Not Assign Shortcut";
+"Cannot assign the imported shortcut for %@." = "Cannot assign the imported shortcut for %@.";
+
+"Import commands and input triggers" = "Import commands and input triggers";
+"Imported rules can run commands, send text, or open the password picker." = "Imported rules can run commands, send text, or open the password picker.";
+"Milix Custom Notification" = "Milix Custom Notification";
+
+"Remote File URI Unsupported" = "Remote File URI Unsupported";
+"File links can only open files stored on this Mac." = "File links can only open files stored on this Mac.";
+
+"A process is still running in another Milix window." = "A process is still running in another Milix window.";
+"Another Milix window has multiple open sessions." = "Another Milix window has multiple open sessions.";
+
+"Close Terminal?" = "Close Terminal?";
+"A process is still running in this terminal." = "A process is still running in this terminal.";
+
+"Terminal Activity" = "Terminal Activity";

@@ -6,13 +6,21 @@ package struct CommandLineParams: Codable, Equatable {
         package let rows: Int
         package let x: Int?
         package let y: Int?
+        private let negativeX: Bool?
+        private let negativeY: Bool?
+
+        package var alignsRight: Bool { negativeX ?? ((x ?? 0) < 0) }
+        package var alignsBottom: Bool { negativeY ?? ((y ?? 0) < 0) }
 
         init(_ value: String) throws {
             let regex = try NSRegularExpression(pattern: #"^(\d+)x(\d+)(?:([+-]\d+)([+-]\d+))?$"#)
             guard let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) else {
                 throw Invalid.argument(value)
             }
-            func number(_ index: Int) -> Int? { Range(match.range(at: index), in: value).flatMap { Int(value[$0]) } }
+            func component(_ index: Int) -> Substring? {
+                Range(match.range(at: index), in: value).map { value[$0] }
+            }
+            func number(_ index: Int) -> Int? { component(index).flatMap { Int($0) } }
             guard let columns = number(1), let rows = number(2), (1...1000).contains(columns), (1...1000).contains(rows),
                   match.range(at: 3).location == NSNotFound || (number(3) != nil && number(4) != nil) else {
                 throw Invalid.argument(value)
@@ -21,21 +29,30 @@ package struct CommandLineParams: Codable, Equatable {
             self.rows = rows
             x = number(3)
             y = number(4)
+            negativeX = component(3).map { $0.hasPrefix("-") }
+            negativeY = component(4).map { $0.hasPrefix("-") }
         }
     }
 
     package enum Invalid: LocalizedError {
-        case option(String), missing(String), argument(String), incompatibility(String)
+        case option(String), missing(String), argument(String)
+        case incompatibility(String, status: Int32 = 2)
+
+        package var exitStatus: Int32 {
+            if case let .incompatibility(_, status) = self { return status }
+            return 2
+        }
         public var errorDescription: String? {
             switch self {
             case let .option(option): return "Unknown option: \(option)"
             case let .missing(option): return "Missing value for \(option)"
             case let .argument(value): return "Invalid argument: \(value)"
-            case let .incompatibility(message): return message
+            case let .incompatibility(message, _): return message
             }
         }
     }
 
+    package var invocationDirectory: String?
     package var workingDirectory: String?
     package var profile: String?
     package var title: String?
@@ -81,10 +98,15 @@ package struct CommandLineParams: Codable, Equatable {
             case "-p", "--profile": profile = try value()
             case "-t", "--title": title = try value()
             case "-s", "--session": sessionFiles.append(absolute(try value()))
+            case "-e" where parts.count == 1:
+                let first = try value()
+                var argv = [first]
+                while let item = iterator.next() { argv.append(item) }
+                command = argv.count == 1 ? first : Self.quotedCommand(argv)
             case "-e", "--command": command = try value()
             case "-a", "--action": action = try value()
             case "-g", "--group": group = try value()
-            case "--terminal-uuid": terminalUUID = try value()
+            case "--terminal-uuid", "--terminalUUID": terminalUUID = try value()
             case "--window-style":
                 let style = try value()
                 guard ["normal", "disable-csd", "disable-csd-hide-toolbar", "borderless"].contains(style) else {
@@ -96,7 +118,7 @@ package struct CommandLineParams: Codable, Equatable {
                 var argv = parts.count == 2 ? [String(parts[1])] : []
                 while let item = iterator.next() { argv.append(item) }
                 guard !argv.isEmpty else { throw Invalid.missing(option) }
-                command = argv.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
+                command = Self.quotedCommand(argv)
             default:
                 guard parts.count == 1 else { throw Invalid.option(argument) }
                 switch option {
@@ -113,13 +135,18 @@ package struct CommandLineParams: Codable, Equatable {
                 }
             }
         }
+        if action != nil { invocationDirectory = directory }
         if !sessionFiles.isEmpty && (profile != nil || workingDirectory != nil || command != nil) {
-            throw Invalid.incompatibility("Session files cannot be combined with a profile, directory, or command.")
+            throw Invalid.incompatibility("Session files cannot be combined with a profile, directory, or command.", status: 1)
         }
         if quake && (maximize || minimize || geometry != nil) {
-            throw Invalid.incompatibility("Quake mode cannot be combined with maximize, minimize, or geometry.")
+            throw Invalid.incompatibility("Quake mode cannot be combined with maximize, minimize, or geometry.", status: 3)
         }
         if let group, group.utf8.count > 64 { throw Invalid.argument(group) }
+    }
+
+    private static func quotedCommand(_ argv: [String]) -> String {
+        argv.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
     }
 
     package static let usage = """
@@ -131,6 +158,7 @@ package struct CommandLineParams: Codable, Equatable {
       -e, --command COMMAND
       -x, --execute EXECUTABLE [ARGUMENTS...]
       -a, --action ACTION
+          --terminal-uuid UUID
       -q, --quake
       -g, --group NAME
           --maximize

@@ -1,11 +1,13 @@
+import AppKit
 import SwiftUI
 import MilixCore
 
 struct GlobalPreferencesView: View {
-    enum Page { case behavior, appearance, quake, advanced }
+    enum Page { case behavior, appearance, quake, advanced, encodings }
     let settings: AppSettings
     let page: Page
     @State private var revision = 0
+    @State private var importError: String?
 
     var body: some View {
         Form {
@@ -14,11 +16,28 @@ struct GlobalPreferencesView: View {
             case .appearance: appearance
             case .quake: quake
             case .advanced: advanced
+            case .encodings: encodings
             }
         }
         .formStyle(.grouped)
+        .alert(UIStrings.text("Could Not Import Tilix Settings"), isPresented: Binding(
+            get: { importError != nil }, set: { if !$0 { importError = nil } }
+        )) {
+            Button(UIStrings.text("OK")) { importError = nil }
+        } message: { Text(importError ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: .tilixSettingsChanged, object: settings)) { _ in
             revision &+= 1
+        }
+    }
+
+    private func importSettings() {
+        guard let window = NSApp.keyWindow else { return }
+        let panel = NSOpenPanel()
+        let commands = addTilixImportCommandOption(to: panel)
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            do { try TilixConfigurationImport.applyGlobalSettings(from: url, to: settings, includeCommands: commands.state == .on) }
+            catch { importError = error.localizedDescription }
         }
     }
 
@@ -41,7 +60,7 @@ struct GlobalPreferencesView: View {
             Toggle(UIStrings.text("Confirm close of multiple sessions"), isOn: binding(\.promptOnClose))
             Toggle(UIStrings.text("Confirm close while processes are running"), isOn: binding(\.promptOnCloseProcess))
             Toggle(UIStrings.text("Confirm profile deletion"), isOn: binding(\.promptOnDeleteProfile))
-            Toggle(UIStrings.text("Middle-click closes tabs and sessions"), isOn: binding(\.middleClickClose))
+            Toggle(UIStrings.text("Middle-click closes terminals and sessions"), isOn: binding(\.middleClickClose))
             Toggle(UIStrings.text("Monitor terminal processes"), isOn: binding(\.processMonitor))
             Toggle(UIStrings.text("Notify when processes finish"), isOn: binding(\.notifyOnProcessComplete))
         }
@@ -52,7 +71,7 @@ struct GlobalPreferencesView: View {
             Toggle(UIStrings.text("Copy on selection"), isOn: binding(\.copyOnSelect))
             Toggle(UIStrings.text("Warn before unsafe paste"), isOn: binding(\.unsafePasteAlert))
             Toggle(UIStrings.text("Use advanced paste by default"), isOn: binding(\.pasteAdvancedDefault))
-            Toggle(UIStrings.text("Remove first character when pasting"), isOn: binding(\.pasteStripFirstChar))
+            Toggle(UIStrings.text("Remove leading shell prompt marker when pasting"), isOn: binding(\.pasteStripFirstChar))
             Toggle(UIStrings.text("Strip trailing whitespace"), isOn: binding(\.pasteStripTrailingWhitespace))
             Toggle(UIStrings.text("Convert tabs to spaces"), isOn: binding(\.advancedPasteReplaceTabs))
             number(UIStrings.text("Spaces per tab"), \.advancedPasteSpaceCount, 1...32)
@@ -65,6 +84,9 @@ struct GlobalPreferencesView: View {
             Toggle(UIStrings.text("Always use regular expressions"), isOn: binding(\.alwaysUseRegexInSearch))
             Toggle(UIStrings.text("Wrap search"), isOn: binding(\.searchDefaultWrapAround))
         }
+        Section {
+            Button(UIStrings.text("Import Tilix Settings…"), action: importSettings)
+        }
     }
 
     @ViewBuilder private var appearance: some View {
@@ -72,8 +94,8 @@ struct GlobalPreferencesView: View {
             preferencePicker("Theme", binding(\.themeVariant))
             preferencePicker("Window style", binding(\.windowStyle))
             Toggle(UIStrings.text("Remember window frame"), isOn: binding(\.windowSaveState))
-            TextField(UIStrings.text("Window title template"), text: binding(\.appTitle))
-            TextField(UIStrings.text("Session title template"), text: binding(\.sessionName))
+            TitleTemplateField(label: "Window title template", text: binding(\.appTitle), scope: .window)
+            TitleTemplateField(label: "Session title template", text: binding(\.sessionName), scope: .session)
             Toggle(UIStrings.text("Show tabs"), isOn: binding(\.useTabs))
             preferencePicker("Tabs position", binding(\.tabPosition))
             Toggle(UIStrings.text("Sidebar on right"), isOn: binding(\.sidebarOnRight))
@@ -114,18 +136,47 @@ struct GlobalPreferencesView: View {
         }
     }
 
+    private var encodings: some View {
+        let selected = binding(\.encodings)
+        return Section(UIStrings.text("Encodings")) {
+            ForEach(TerminalCharset.supported, id: \.self) { name in
+                Toggle(name, isOn: Binding(
+                    get: { selected.wrappedValue.contains { $0.uppercased() == name } },
+                    set: { enabled in
+                        var list = selected.wrappedValue.filter { $0.uppercased() != name }
+                        if enabled { list.append(name) }
+                        selected.wrappedValue = list
+                    }
+                ))
+            }
+        }
+    }
+
     @ViewBuilder private var advanced: some View {
         Section(UIStrings.text("Terminal Configuration")) {
             Toggle(UIStrings.text("Set proxy environment"), isOn: binding(\.setProxyEnv))
-            Toggle(UIStrings.text("Enable menu accelerators"), isOn: binding(\.menuAcceleratorEnabled))
-            Toggle(UIStrings.text("Control-click opens titlebar menu"), isOn: binding(\.controlClickTitlebar))
+            Toggle(UIStrings.text("Open menu with F10"), isOn: binding(\.menuAcceleratorEnabled))
+            Toggle(UIStrings.text("Require Control to edit the window title"), isOn: binding(\.controlClickTitlebar))
             Toggle(UIStrings.text("Append Return to passwords"), isOn: binding(\.passwordIncludeReturn))
             Toggle(UIStrings.text("Append Return to bookmarks"), isOn: binding(\.bookmarkIncludeReturn))
-            preferenceList("Encodings", binding(\.encodings))
             preferenceList("Custom hyperlinks", binding(\.customHyperlinks))
             preferenceList("Triggers", binding(\.triggers))
             Toggle(UIStrings.text("Unlimited trigger lines"), isOn: binding(\.triggerUnlimitLines))
             number("Trigger line limit", \.triggersLines, 1...100_000)
         }
     }
+}
+
+
+func addTilixImportCommandOption(to panel: NSOpenPanel) -> NSButton {
+    let checkbox = NSButton(checkboxWithTitle: UIStrings.text("Import commands and input triggers"), target: nil, action: nil)
+    checkbox.toolTip = UIStrings.text("Imported rules can run commands, send text, or open the password picker.")
+    checkbox.sizeToFit()
+    let accessory = NSView(frame: checkbox.frame.insetBy(dx: -12, dy: -6))
+    accessory.frame.origin = .zero
+    checkbox.frame.origin = NSPoint(x: 12, y: 6)
+    accessory.addSubview(checkbox)
+    panel.accessoryView = accessory
+    panel.isAccessoryViewDisclosed = true
+    return checkbox
 }

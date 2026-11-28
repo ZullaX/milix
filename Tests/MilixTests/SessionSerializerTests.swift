@@ -25,6 +25,45 @@ final class SessionSerializerTests: XCTestCase {
         XCTAssertEqual(nested["position"] as? Int, 30)
     }
 
+    func testLegacyPositionPreservesIntegerAndFloatSemanticsAndExportsWholePercent() throws {
+        func pane(_ position: String, ratio: String = "") throws -> SessionDocument {
+            let json = """
+            {"type":"Session","name":"","width":300,"height":200,"child":{
+             "type":"Paned","orientation":0,"position":\(position)\(ratio),
+             "child1":{"type":"Terminal","uuid":"a","profile":"p","directory":""},
+             "child2":{"type":"Terminal","uuid":"b","profile":"p","directory":""}}}
+            """
+            return try SessionSerializer.decode(Data(json.utf8))
+        }
+        func ratio(_ document: SessionDocument) -> Double? {
+            document.root.divider(for: "a", orientation: .horizontal, side: .after)?.ratio
+        }
+        XCTAssertEqual(ratio(try pane("1")), SplitNode.clampedRatio(0.01))
+        XCTAssertEqual(ratio(try pane("1.0")), SplitNode.clampedRatio(1))
+        XCTAssertEqual(ratio(try pane("0.4")), 0.4)
+        let document = try pane("60", ratio: #","ratio":0.4075"#)
+        let encoded = try SessionSerializer.encode(document)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let child = try XCTUnwrap(root["child"] as? [String: Any])
+        XCTAssertEqual(child["position"] as? Int, 40)
+        XCTAssertEqual(child["ratio"] as? Double, 0.4075)
+    }
+
+    func testLegacyMilixProfileExportsWithTilixUUID() throws {
+        let data = Data("""
+        {"type":"Session","name":"","width":300,"height":200,"child":{
+         "type":"Terminal","uuid":"a","profile":"2b7c4080-0ddd-46c5-8f23-563fd789d","directory":"/tmp"}}
+        """.utf8)
+        var document = try SessionSerializer.decode(data)
+        let tilixID = "2b7c4080-0ddd-46c5-8f23-563fd3ba789d"
+        XCTAssertEqual(document.terminals["a"]?.profileID, tilixID)
+        document.terminals["a"]?.profileID = "2b7c4080-0ddd-46c5-8f23-563fd789d"
+        let encoded = try SessionSerializer.encode(document)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let terminal = try XCTUnwrap(root["child"] as? [String: Any])
+        XCTAssertEqual(terminal["profile"] as? String, tilixID)
+    }
+
     func testRejectsDuplicateUUIDAndGeneratesMissingLegacyID() throws {
         let duplicate = Data("""
         {"type":"Session","name":"","width":300,"height":200,"child":{"type":"Paned","orientation":1,

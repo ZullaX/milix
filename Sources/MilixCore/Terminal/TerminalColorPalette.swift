@@ -71,7 +71,11 @@ public struct TerminalColorPalette: Sendable {
     public var background: TerminalColor
     public var cursorText: TerminalColor?
     public var cursor: TerminalColor
-    public var bold: TerminalColor
+    public var boldOverride: TerminalColor?
+    public var bold: TerminalColor {
+        get { boldOverride ?? TerminalColor(r: 1, g: 1, b: 1) }
+        set { boldOverride = newValue }
+    }
     public var palette: [TerminalColor]
     public var highlight: TerminalColor?
     public var highlightText: TerminalColor?
@@ -118,7 +122,7 @@ public struct TerminalColorPalette: Sendable {
         self.background = background ?? TerminalColor(r: 0.0, g: 0.0, b: 0.0)
         self.cursorText = cursorText
         self.cursor = cursor ?? TerminalColor(r: 1.0, g: 1.0, b: 1.0)
-        self.bold = bold ?? TerminalColor(r: 1.0, g: 1.0, b: 1.0)
+        self.boldOverride = bold
         self.palette = palette ?? Self.defaultPalette
         self.highlight = highlight
         self.highlightText = highlightText

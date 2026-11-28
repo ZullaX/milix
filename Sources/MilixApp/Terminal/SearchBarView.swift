@@ -1,5 +1,6 @@
 import AppKit
 import MilixCore
+import struct SwiftTerm.SearchOptions
 
 final class SearchBarView: NSView, NSSearchFieldDelegate {
     private let field = NSSearchField()
@@ -8,15 +9,17 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
     private let regex = NSButton(checkboxWithTitle: UIStrings.text("Regex"), target: nil, action: nil)
     private let wrap = NSButton(checkboxWithTitle: UIStrings.text("Wrap"), target: nil, action: nil)
     private let status = NSTextField(labelWithString: "")
+    private var hasLoadedDefaults = false
     var onSearch: ((TerminalSearchQuery) -> Bool)?
     var onDismiss: (() -> Void)?
+    var onCriteriaChange: (() -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         field.placeholderString = UIStrings.text("Find in terminal")
         field.delegate = self
         field.target = self
-        field.action = #selector(next)
+        field.action = #selector(previous)
         field.sendsSearchStringImmediately = false
         field.sendsWholeSearchString = true
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -27,6 +30,10 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
         entry.orientation = .horizontal
         let options = NSStackView(views: [matchCase, wholeWord, regex, wrap, status])
         options.orientation = .horizontal
+        for button in [matchCase, wholeWord, regex] {
+            button.target = self
+            button.action = #selector(criteriaChanged)
+        }
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -46,18 +53,31 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.windowBackgroundColor.setFill()
+        dirtyRect.fill()
+    }
+
     var ownsFieldEditor: Bool { field.currentEditor() != nil && window?.firstResponder === field.currentEditor() }
 
     func show(settings: AppSettings) {
-        if isHidden {
+        let forceRegex = settings.alwaysUseRegexInSearch
+        if !hasLoadedDefaults {
+            hasLoadedDefaults = true
             matchCase.state = settings.searchDefaultMatchCase ? .on : .off
             wholeWord.state = settings.searchDefaultMatchEntireWord ? .on : .off
-            regex.state = settings.alwaysUseRegexInSearch || settings.searchDefaultMatchAsRegex ? .on : .off
-            regex.isEnabled = !settings.alwaysUseRegexInSearch
+            regex.state = forceRegex || settings.searchDefaultMatchAsRegex ? .on : .off
+            regex.isEnabled = !forceRegex
             wrap.state = settings.searchDefaultWrapAround ? .on : .off
-            status.stringValue = ""
-            isHidden = false
+        } else if regex.isEnabled == forceRegex {
+            regex.isEnabled = !forceRegex
+            let state: NSControl.StateValue = forceRegex ? .on : .off
+            if regex.state != state {
+                regex.state = state
+                criteriaChanged()
+            }
         }
+        isHidden = false
         window?.makeFirstResponder(field)
         field.selectText(nil)
     }
@@ -68,21 +88,32 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
         var mode: SearchMatchMode = []
         if matchCase.state == .on { mode.insert(.caseSensitive) }
         if wholeWord.state == .on { mode.insert(.wholeWord) }
-        if regex.state == .on {
-            guard (try? NSRegularExpression(pattern: term)) != nil else {
-                status.stringValue = UIStrings.text("Invalid expression")
-                return
-            }
-            mode.insert(.regularExpression)
-        }
+        guard validateExpression(term) else { return }
+        if regex.state == .on { mode.insert(.regularExpression) }
         let query = TerminalSearchQuery(text: term, matchMode: mode, direction: direction, wrapAround: wrap.state == .on)
         status.stringValue = onSearch?(query) == true ? "" : UIStrings.text("No further match")
+    }
+
+    func controlTextDidChange(_ notification: Notification) { criteriaChanged() }
+
+    @objc private func criteriaChanged() {
+        onCriteriaChange?()
+        _ = validateExpression(field.stringValue)
+    }
+
+    private func validateExpression(_ term: String) -> Bool {
+        if regex.state == .on, !term.isEmpty, !SearchOptions.isValidRegex(term, wholeWord: wholeWord.state == .on) {
+            status.stringValue = UIStrings.text("Invalid expression")
+            return false
+        }
+        status.stringValue = ""
+        return true
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) { dismiss(); return true }
         if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-            perform(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? .backward : .forward)
+            perform(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? .forward : .backward)
             return true
         }
         return false
@@ -98,5 +129,5 @@ final class SearchBarView: NSView, NSSearchFieldDelegate {
 
     @objc private func next() { perform(.forward) }
     @objc private func previous() { perform(.backward) }
-    @objc private func dismiss() { isHidden = true; onDismiss?() }
+    @objc func dismiss() { isHidden = true; onDismiss?() }
 }

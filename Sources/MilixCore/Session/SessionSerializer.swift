@@ -7,8 +7,28 @@ package enum SessionSerializer {
         return try encoder.encode(document)
     }
 
+    fileprivate static let floatingPositionsKey = CodingUserInfoKey(rawValue: "TilixFloatingPositions")!
+
     package static func decode(_ data: Data) throws -> SessionDocument {
-        try JSONDecoder().decode(SessionDocument.self, from: data)
+        let decoder = JSONDecoder()
+        // JSONDecoder coerces both 1 and 1.0 to Double. Tilix uses their
+        // original JSON types to distinguish percents from fractions.
+        if let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            var floatingPositions: Set<[String]> = []
+            recordFloatingPositions(in: root["child"], path: ["child"], positions: &floatingPositions)
+            decoder.userInfo[floatingPositionsKey] = floatingPositions
+        }
+        return try decoder.decode(SessionDocument.self, from: data)
+    }
+
+    private static func recordFloatingPositions(in value: Any?, path: [String], positions: inout Set<[String]>) {
+        guard let node = value as? [String: Any], node["type"] as? String == "Paned" else { return }
+        if let position = node["position"] as? NSNumber, ["d", "f"].contains(String(cString: position.objCType)) {
+            positions.insert(path)
+        }
+        for child in ["child1", "child2"] {
+            recordFloatingPositions(in: node[child], path: path + [child], positions: &positions)
+        }
     }
 }
 
@@ -67,7 +87,12 @@ extension SessionDocument: Codable {
             let directRatio = try values.decodeIfPresent(Double.self, forKey: .ratio)
             let position = try values.decodeIfPresent(Double.self, forKey: .position)
             let span = axis == .horizontal ? fractions.width : fractions.height
-            let legacyRatio = position.map { ($0.rounded() == $0 ? $0 / 100 : $0) / span }
+            let floatingPositions = decoder.userInfo[SessionSerializer.floatingPositionsKey] as? Set<[String]>
+            let fractionalPosition = floatingPositions?.contains(decoder.codingPath.map(\.stringValue))
+            let legacyRatio = position.map { value in
+                let fractional = fractionalPosition ?? (value.rounded() != value)
+                return (fractional ? value : value / 100) / span
+            }
             let ratio = SplitNode.clampedRatio(directRatio ?? legacyRatio ?? 0.5)
             let children = childFractions(axis: axis, ratio: ratio, fractions: fractions)
             let first = try readNode(values.superDecoder(forKey: .child1), fractions: children.first, terminals: &terminals)
@@ -93,7 +118,7 @@ extension SessionDocument: Codable {
             try values.encode(axis, forKey: .orientation)
             try values.encode(ratio, forKey: .ratio)
             let span = axis == .horizontal ? fractions.width : fractions.height
-            try values.encode(Int((span * ratio * 100).rounded()), forKey: .position)
+            try values.encode(Int(span * ratio * 100), forKey: .position)
             let children = Self.childFractions(axis: axis, ratio: ratio, fractions: fractions)
             try write(first, to: values.superEncoder(forKey: .child1), fractions: children.first)
             try write(second, to: values.superEncoder(forKey: .child2), fractions: children.second)

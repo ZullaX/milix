@@ -1,6 +1,18 @@
 import AppKit
 
 enum MainMenuBuilder {
+    static func keyboardMenu(from source: NSMenu) -> NSMenu {
+        let menu = NSMenu(title: UIStrings.text("Milix"))
+        for item in source.items {
+            guard let submenu = item.submenu else { continue }
+            submenu.delegate?.menuNeedsUpdate?(submenu)
+            let entry = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
+            entry.submenu = submenu.copy() as? NSMenu
+            menu.addItem(entry)
+        }
+        return menu
+    }
+
     static func install(for controller: AppWindowController) {
         let main = NSMenu()
         func submenu(_ title: String) -> NSMenu {
@@ -56,6 +68,7 @@ enum MainMenuBuilder {
         session.submenu = controller.sessionMenu()
         main.addItem(session)
         let windows = submenu("Window")
+        route("Rename Window…", "win-rename-window", in: windows)
         windows.addItem(withTitle: UIStrings.text("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         let close = windows.addItem(withTitle: UIStrings.text("Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         close.target = controller.window

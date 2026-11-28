@@ -6,17 +6,21 @@ protocol TerminalDelegate: AnyObject {
     func terminalRequestMaximize(_ terminal: TerminalViewController)
     func terminalDidChangeOpacity(_ terminal: TerminalViewController)
     func terminalDidRenderOutput(_ terminal: TerminalViewController)
+    func terminalDidChangeSearchVisibility(_ terminal: TerminalViewController)
     func terminalDidChangeTitle(_ terminal: TerminalViewController)
-    func terminalNotifySilence(_ terminal: TerminalViewController, seconds: TimeInterval)
+    func terminalNotifySilence(_ terminal: TerminalViewController, seconds: TimeInterval, body: String?)
+    func terminalNotifyApplication(_ terminal: TerminalViewController, summary: String, body: String)
     func terminalNotifyProcessComplete(_ terminal: TerminalViewController, summary: String, body: String)
     func terminalSyncInput(_ terminal: TerminalViewController, event: SyncInputEvent)
 }
 
 extension TerminalDelegate {
+    func terminalDidChangeSearchVisibility(_ terminal: TerminalViewController) {}
     func terminalDidChangeOpacity(_ terminal: TerminalViewController) {}
     func terminalDidRenderOutput(_ terminal: TerminalViewController) {}
-    func terminalNotifySilence(_ terminal: TerminalViewController, seconds: TimeInterval) {}
+    func terminalNotifySilence(_ terminal: TerminalViewController, seconds: TimeInterval, body: String?) {}
     func terminalRequestMaximize(_ terminal: TerminalViewController) {}
+    func terminalNotifyApplication(_ terminal: TerminalViewController, summary: String, body: String) {}
     func terminalNotifyProcessComplete(_ terminal: TerminalViewController, summary: String, body: String) {}
     func terminalSyncInput(_ terminal: TerminalViewController, event: SyncInputEvent) {}
 }
@@ -31,8 +35,12 @@ final class TerminalViewController: NSViewController {
     }
 
     private var lastTitleLocation: ReportedLocation?
+    private var lastReportedTitles = (window: "", icon: "")
 
     private enum Phase { case idle, running, waiting, held, closed }
+
+    // macOS has no system PRIMARY selection. All Milix windows share the last terminal selection.
+    static private(set) var primarySelection: String?
 
     private let engine: TerminalWidgetEngine
     var hasSelection: Bool { engine.hasSelection }
@@ -48,6 +56,21 @@ final class TerminalViewController: NSViewController {
         return ([terminalEncoding] + settings.encodings.map { $0.uppercased() }).filter {
             TerminalCharset.supported.contains($0) && seen.insert($0).inserted
         }
+    }
+
+    @discardableResult
+    func chooseProfile(_ id: String) -> Bool {
+        guard availableProfiles.contains(where: { $0.0 == id }) else { return false }
+        selectProfile(id: id)
+        return true
+    }
+
+    @discardableResult
+    func chooseEncoding(_ name: String) -> Bool {
+        let name = name.uppercased()
+        guard TerminalCharset.supported.contains(name) else { return false }
+        selectEncoding(name)
+        return true
     }
 
     func selectEncoding(_ name: String) {
@@ -68,19 +91,26 @@ final class TerminalViewController: NSViewController {
     var monitorsSilence: Bool { silenceOverride ?? profile.notifySilenceEnabled }
     private var activeProcess = ""
     private var triggerState: [String: String] = [:]
+    private var triggerLocalDirectory: String?
     private var triggers = TriggerEngine(entries: [])
-    private var pendingTriggerFlush: DispatchWorkItem?
     private var triggerDefinitions: [String] = []
     private lazy var activity = TerminalActivityMonitor(engine: engine)
     private var fontScale: CGFloat = 1
     private var dimOpacity: Double = 0
-    private var hadFocus = false
+    private var bellExpiration: DispatchWorkItem?
 
     weak var delegate: TerminalDelegate?
     var uuid: String { engine.uuid }
     var terminalView: NSView { engine.view }
     var columns: Int { engine.columns }
     var rows: Int { engine.rows }
+    var initialColumns: Int { min(511, max(16, profile.defaultSizeColumns)) }
+    var initialRows: Int { min(511, max(4, profile.defaultSizeRows)) }
+
+    func viewSize(columns: Int, rows: Int) -> NSSize? {
+        engine.viewSize(columns: columns, rows: rows)
+    }
+
     var searchHasFocus: Bool { chrome?.searchBar.ownsFieldEditor == true }
     var isRunning: Bool { engine.isRunning }
     var isBusy: Bool { engine.isBusy }
@@ -91,7 +121,7 @@ final class TerminalViewController: NSViewController {
                          username: triggerState["username"] ?? engine.directoryUser ?? NSUserName())
     }
     var localWorkingDirectory: String? {
-        for directory in [engine.localWorkingDirectory, initialDirectory].compactMap({ $0 }) {
+        for directory in [triggerLocalDirectory, engine.localWorkingDirectory, initialDirectory].compactMap({ $0 }) {
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory), isDirectory.boolValue {
                 return directory
@@ -100,21 +130,25 @@ final class TerminalViewController: NSViewController {
         return nil
     }
 
+    var fileBrowserDirectory: URL? {
+        localWorkingDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
     var backgroundOpacity: Double { settings.enableTransparency ? 1 - fraction(profile.backgroundTransparencyPercent) : 1 }
     private(set) var profileID: String
     private(set) var terminalTitle = "Terminal"
     private(set) var marginEnabled = false
     private(set) var exitMessage: String?
-    private var selectedProfileID: String
+    private(set) var selectedProfileID: String
     var overrideTitle: String? { didSet { updateTitle() } }
     var overrideCommand: String?
     var overrideBadge: String? { didSet { updateTitle() } }
-    var synchronizeInput = false { didSet { updateSynchronizationButton() } }
-    var synchronizeInputOverride = true { didSet { updateSynchronizationButton() } }
-    var isMaximized = false
+    var synchronizeInput = false { didSet { updateSynchronizationButton(); updateTitle() } }
+    var synchronizeInputOverride = true { didSet { updateSynchronizationButton(); updateTitle() } }
+    var isMaximized = false { didSet { updateHeader() } }
     var terminalID = 1 { didSet { updateTitle() } }
     var isSingleTerminal = true { didSet { updateHeader() } }
-    var isReadOnly = false { didSet { engine.setReadOnly(isReadOnly) } }
+    var isReadOnly = false { didSet { engine.setReadOnly(isReadOnly); updateHeader(); updateTitle() } }
 
     private var chrome: TerminalChromeView? { isViewLoaded ? view as? TerminalChromeView : nil }
     var availableProfiles: [(String, String)] {
@@ -127,7 +161,7 @@ final class TerminalViewController: NSViewController {
         self.profiles = profiles
         self.settings = settings
         let requestedProfile = state?.profileID ?? profileID ?? profiles.defaultProfileID
-        let validProfile = profiles.allProfileIDs().contains(requestedProfile) ? requestedProfile : profiles.defaultProfileID
+        let validProfile = profiles.resolveProfileID(requestedProfile) ?? profiles.defaultProfileID
         self.profileID = validProfile
         self.selectedProfileID = validProfile
         self.profile = profiles.profile(id: validProfile)
@@ -153,9 +187,9 @@ final class TerminalViewController: NSViewController {
             guard let self else { return }
             delegate?.terminalNotifyProcessComplete(self, summary: UIStrings.text("Command completed"), body: body)
         }
-        activity.onSilence = { [weak self] seconds in
+        activity.onSilence = { [weak self] seconds, body in
             guard let self else { return }
-            delegate?.terminalNotifySilence(self, seconds: seconds)
+            delegate?.terminalNotifySilence(self, seconds: seconds, body: body)
         }
         configureActivity()
 
@@ -170,6 +204,7 @@ final class TerminalViewController: NSViewController {
     required init?(coder: NSCoder) { nil }
 
     deinit {
+        bellExpiration?.cancel()
         restart?.cancel()
         engine.onExit = nil
         if engine.isRunning { engine.terminate() }
@@ -189,48 +224,64 @@ final class TerminalViewController: NSViewController {
             guard let self else { return false }
             return query.direction == .forward ? engine.findNext(query) : engine.findPrevious(query)
         }
+        chrome.searchBar.onCriteriaChange = { [weak self] in self?.engine.clearSearch() }
         chrome.searchBar.onDismiss = { [weak self] in
             guard let self else { return }
-            engine.clearSearch()
             engine.view.window?.makeFirstResponder(engine.view)
+            delegate?.terminalDidChangeSearchVisibility(self)
         }
         chrome.dragHeader.onRename = { [weak self] in self?.renameTerminal() }
+        chrome.dragHeader.onMiddleClick = { [weak self] in
+            guard let self, settings.middleClickClose else { return }
+            requestClose()
+        }
         chrome.synchronizeInputButton.target = self
         chrome.synchronizeInputButton.action = #selector(toggleSynchronizationParticipation)
         chrome.menuButton.target = self
         chrome.menuButton.action = #selector(showActions(_:))
+        chrome.maximizeButton.target = self
+        chrome.maximizeButton.action = #selector(toggleMaximized)
         chrome.closeButton.target = self
         chrome.closeButton.action = #selector(requestClose)
         chrome.relaunchButton.target = self
         chrome.relaunchButton.action = #selector(relaunch)
         chrome.onPointerEnter = { [weak self] in
-            guard let self, settings.focusFollowMouse else { return }
-            engine.view.window?.makeFirstResponder(engine.view)
+            guard let self, settings.focusFollowMouse, let window = engine.view.window,
+                  window.attachedSheet == nil else { return }
+            if let session = delegate as? SessionController { session.focus(uuid: uuid) }
+            else { window.makeFirstResponder(engine.view) }
         }
-        if let restoredSize { chrome.setFrameSize(restoredSize) }
         view = chrome
         updateScrollZoom()
         updateHeader()
         updateSynchronizationButton()
-        updateTitle()
+        applyProfile(id: profileID)
         chrome.setStatus(exitMessage)
     }
 
     private func installEngineCallbacks() {
+        engine.onApplicationNotification = { [weak self] summary, body in
+            guard let self, isRunning else { return }
+            delegate?.terminalNotifyApplication(self, summary: summary, body: body)
+        }
         engine.onTitleChange = { [weak self] _ in self?.updateTitle() }
         engine.onDirectoryChange = { [weak self] _ in
-            self?.triggerState.removeAll()
-            self?.updateAutomaticProfile()
-        }
-        engine.onOutputBytes = { [weak self] bytes in
             guard let self else { return }
-            handleTriggerOutput(bytes)
+            triggerState.removeAll()
+            if engine.directoryHost == nil { triggerLocalDirectory = nil }
+            updateAutomaticProfile()
+        }
+        engine.onPendingOutputChange = { [weak self] pending in self?.chrome?.pendingOutputIndicator.isHidden = !pending }
+        engine.onRenderedOutput = { [weak self] in
+            guard let self else { return }
+            handleTriggerOutput()
             delegate?.terminalDidRenderOutput(self)
         }
         engine.onResize = { [weak self] in self?.updateTitle() }
         engine.onSelectionChanged = { [weak self] in
-            guard let self, settings.copyOnSelect, engine.hasSelection else { return }
-            engine.copySelectionToPasteboard()
+            guard let self, engine.hasSelection, let text = Self.nonEmpty(engine.getSelectedText()) else { return }
+            Self.primarySelection = text
+            if settings.copyOnSelect { engine.copySelectionToPasteboard() }
         }
         engine.onCustomLink = { [weak self] match in
             guard let self, let window = engine.view.window else { return }
@@ -238,6 +289,17 @@ final class TerminalViewController: NSViewController {
         }
         engine.onBell = { [weak self] in self?.ringBell() }
         engine.onPasteRequest = { [weak self] in self?.perform(.paste) }
+        engine.onPrimaryPasteRequest = { [weak self] in self?.perform(.pastePrimary) }
+        engine.onKeyInput = { [weak self] event in
+            guard let self else { return }
+            hidePointerWhileTyping()
+            broadcast(.key(event))
+        }
+        engine.onCommittedText = { [weak self] text, key in
+            guard let self else { return }
+            hidePointerWhileTyping()
+            broadcast(.committedText(text, key: key))
+        }
         engine.onRawInput = { [weak self] bytes in
             guard let self else { return }
             hidePointerWhileTyping()
@@ -276,7 +338,7 @@ final class TerminalViewController: NSViewController {
     }
 
     func selectProfile(id: String) {
-        selectedProfileID = profiles.allProfileIDs().contains(id) ? id : profiles.defaultProfileID
+        selectedProfileID = profiles.resolveProfileID(id) ?? profiles.defaultProfileID
         encodingOverride = nil
         applyProfile(id: selectedProfileID)
     }
@@ -293,6 +355,11 @@ final class TerminalViewController: NSViewController {
         if profileID != id { encodingOverride = nil }
         profileID = id
         profile = profiles.profile(id: id)
+        engine.setRewrapOnResize(profile.rewrapOnResize)
+        engine.setAmbiguousWidth(profile.cjkUtf8AmbiguousWidth)
+        engine.setWordCharacterExceptions(profile.selectByWordChars)
+        engine.setAllowsBoldText(profile.allowBold)
+        engine.setTextBlinkMode(profile.textBlinkMode)
         engine.setEncoding(terminalEncoding)
         let parts = profile.font.split(separator: " ")
         let points = parts.last.flatMap { Double($0) }.flatMap { (1...200).contains($0) ? $0 : nil }
@@ -334,26 +401,15 @@ final class TerminalViewController: NSViewController {
     private func configureTriggers() {
         let definitions = settings.triggers + profile.triggers
         guard definitions != triggerDefinitions else { return }
-        pendingTriggerFlush?.cancel()
+        engine.resetTriggerCursor()
         triggerDefinitions = definitions
         triggers = TriggerEngine(entries: definitions)
     }
 
-    private func handleTriggerOutput(_ bytes: ArraySlice<UInt8>) {
-        guard phase == .running, !triggers.isEmpty else { return }
-        pendingTriggerFlush?.cancel()
-        let matches = triggers.receive(bytes, maximumLines: triggerLineLimit)
-        if triggers.hasPendingLine {
-            let generation = launchGeneration
-            let flush = DispatchWorkItem { [weak self] in
-                guard let self, phase == .running, launchGeneration == generation else { return }
-                let matches = triggers.flushPendingLine(maximumLines: triggerLineLimit)
-                applyTriggerMatches(matches)
-            }
-            pendingTriggerFlush = flush
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: flush)
-        }
-        applyTriggerMatches(matches)
+    private func handleTriggerOutput() {
+        guard phase == .running, !triggers.isEmpty,
+              let output = engine.takeTriggerText(maximumLines: triggerLineLimit) else { return }
+        applyTriggerMatches(triggers.matches(in: output.text, after: output.previousEnd))
     }
 
     private var triggerLineLimit: Int? {
@@ -366,24 +422,37 @@ final class TerminalViewController: NSViewController {
             let value = match.substitute(template)
             func parameters() -> [String: String] {
                 value.split(separator: ";").reduce(into: [:]) { fields, part in
-                    let pair = part.split(separator: "=", maxSplits: 1)
-                    if pair.count == 2 { fields[String(pair[0]).trimmingCharacters(in: .whitespaces)] =
-                        String(pair[1]).trimmingCharacters(in: .whitespaces) }
+                    let pair = part.split(separator: "=", maxSplits: 2, omittingEmptySubsequences: false)
+                    if pair.count == 2 { fields[String(pair[0]).trimmingCharacters(in: .whitespacesAndNewlines)] =
+                        String(pair[1]).trimmingCharacters(in: .whitespacesAndNewlines) }
                 }
             }
             switch match.action {
             case .updateState:
-                for (key, value) in parameters() where ["hostname", "username", "directory"].contains(key) {
-                    triggerState[key] = value
+                let fields = parameters()
+                if let host = fields["hostname"] {
+                    let local = host.isEmpty || host == "localhost" || host == LocalHost.name
+                    let hostname = local ? LocalHost.name : host
+                    if hostname != reportedLocation.hostname {
+                        triggerState["username"] = local ? NSUserName() : ""
+                        triggerState["directory"] = local ? (localWorkingDirectory ?? "") : ""
+                    }
+                    triggerState["hostname"] = hostname
+                }
+                for key in ["username", "directory"] {
+                    if let value = fields[key] { triggerState[key] = value }
+                }
+                if reportedLocation.hostname == LocalHost.name, let directory = fields["directory"] {
+                    triggerLocalDirectory = Self.nonEmpty(directory)
                 }
                 updateAutomaticProfile()
             case .title: overrideTitle = Self.nonEmpty(value)
             case .badge: overrideBadge = Self.nonEmpty(value)
             case .notification:
                 let options = parameters()
-                delegate?.terminalNotifyProcessComplete(self, summary: options["title"] ?? Constants.applicationName,
-                                                         body: options["body"] ?? value)
-            case .bell: ringBell()
+                delegate?.terminalNotifyApplication(self, summary: options["title"] ?? UIStrings.text("Milix Custom Notification"),
+                                                      body: options["body"] ?? value)
+            case .bell: if engine.view.window != nil { NSSound.beep() }
             case .sendText: if !isReadOnly { engine.feed(value) }
             case .password: perform(.password)
             case .execute, .runProcess: runTrigger(match, template: template, returnOutput: match.action == .runProcess)
@@ -404,9 +473,14 @@ final class TerminalViewController: NSViewController {
                 process.currentDirectoryURL = URL(fileURLWithPath: localWorkingDirectory, isDirectory: true)
             }
             process.standardInput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
             let pipe = returnOutput ? Pipe() : nil
-            if let pipe { process.standardOutput = pipe } else { process.standardOutput = FileHandle.nullDevice }
+            if let pipe {
+                process.standardOutput = pipe
+                process.standardError = pipe
+            } else {
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+            }
             try process.run()
             guard let pipe else { return }
             let generation = launchGeneration
@@ -484,8 +558,9 @@ final class TerminalViewController: NSViewController {
         let font = NSFont(descriptor: baseFont.fontDescriptor, size: points) ?? baseFont
         engine.setFont(font)
         engine.setCellHeightScale(profile.cellHeightScale)
-        let width = ("M" as NSString).size(withAttributes: [.font: font]).width
-        chrome?.setMargin(marginEnabled && profile.drawMargin > 0 ? ceil(width) * CGFloat(profile.drawMargin) : nil)
+        engine.setCellWidthScale(profile.cellWidthScale)
+        let width = engine.cellWidth ?? ceil(("M" as NSString).size(withAttributes: [.font: font]).width)
+        chrome?.setMargin(marginEnabled && profile.drawMargin > 0 ? width * CGFloat(profile.drawMargin) : nil)
     }
 
     private func updateTransparency() {
@@ -500,6 +575,8 @@ final class TerminalViewController: NSViewController {
 
     private func updateHeader() {
         chrome?.setHeader(visible: showsTerminalHeader, small: settings.terminalTitleStyle == .small)
+        chrome?.setMaximized(isMaximized, canMaximize: !isSingleTerminal)
+        chrome?.readOnlyIndicator.isHidden = !isReadOnly
     }
 
     private func updateSynchronizationButton() {
@@ -512,11 +589,7 @@ final class TerminalViewController: NSViewController {
 
     private func updateFocus() {
         let focused = engine.view.window?.isKeyWindow == true && engine.view.window?.firstResponder === engine.view
-        if focused && !hadFocus {
-            chrome?.bellIndicator.isHidden = true
-        }
         if !focused { revealPointerIfHidden() }
-        hadFocus = focused
         chrome?.setDimOpacity(focused ? 0 : dimOpacity)
     }
 
@@ -541,16 +614,25 @@ final class TerminalViewController: NSViewController {
         if profile.terminalBell == .sound || profile.terminalBell == .iconSound { NSSound.beep() }
         if profile.terminalBell == .icon || profile.terminalBell == .iconSound {
             chrome?.bellIndicator.isHidden = false
+            bellExpiration?.cancel()
+            let expiration = DispatchWorkItem { [weak self] in
+                self?.chrome?.bellIndicator.isHidden = true
+                self?.bellExpiration = nil
+            }
+            bellExpiration = expiration
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: expiration)
         }
     }
 
-    private var titleVariables: [String: String] {
+    var titleVariables: [String: String] {
         let title = Self.nonEmpty(engine.windowTitle) ?? "Terminal"
         let location = reportedLocation
         return [
-            "title": title, "iconTitle": title, "id": String(terminalID), "terminalID": String(terminalID),
+            "title": title, "iconTitle": engine.iconTitle ?? "", "id": String(terminalID), "terminalID": String(terminalID),
             "directory": location.directory, "hostname": location.hostname, "username": location.username,
-            "activeProcess": activeProcess, "columns": String(engine.columns), "rows": String(engine.rows), "appName": Constants.applicationName
+            "activeProcess": activeProcess, "process": activeProcess,
+            "status.readonly": String(isReadOnly), "status.silence": String(monitorsSilence),
+            "status.input-sync": String(synchronizeInput && synchronizeInputOverride), "columns": String(engine.columns), "rows": String(engine.rows), "appName": Constants.applicationName
         ]
     }
 
@@ -561,9 +643,11 @@ final class TerminalViewController: NSViewController {
         chrome?.badgeOverlay.display(BadgeRendererModel(text: badgeText, profile: profile))
         chrome?.titleField.stringValue = updated
         let location = reportedLocation
-        if terminalTitle != updated || lastTitleLocation != location {
+        let reportedTitles = (window: engine.windowTitle ?? "", icon: engine.iconTitle ?? "")
+        if terminalTitle != updated || lastTitleLocation != location || lastReportedTitles != reportedTitles {
             terminalTitle = updated
             lastTitleLocation = location
+            lastReportedTitles = reportedTitles
             delegate?.terminalDidChangeTitle(self)
         }
     }
@@ -572,7 +656,6 @@ final class TerminalViewController: NSViewController {
         guard phase == .idle else { return }
         initialDirectory = workingDirectory ?? initialDirectory
         _ = view
-        applyProfile(id: profileID)
         try launch()
     }
 
@@ -583,7 +666,9 @@ final class TerminalViewController: NSViewController {
             let command = try custom.map { try TerminalCommand.resolve($0, environment: environment, directory: initialDirectory) }
                 ?? TerminalShell.command(path: profile.shellPath, login: profile.loginShell, environment: environment)
             triggerState.removeAll()
+            triggerLocalDirectory = nil
             triggers = TriggerEngine(entries: triggerDefinitions)
+            engine.resetTriggerCursor()
             launchGeneration += 1
             let generation = launchGeneration
             engine.onExit = { [weak self] status in
@@ -613,7 +698,7 @@ final class TerminalViewController: NSViewController {
         guard phase == .running else { return }
         switch profile.exitAction {
         case .close:
-            requestClose()
+            closeImmediately()
         case .restart:
             phase = .waiting
             let task = DispatchWorkItem { [weak self] in
@@ -641,6 +726,9 @@ final class TerminalViewController: NSViewController {
     }
 
     func terminate() {
+        bellExpiration?.cancel()
+        bellExpiration = nil
+        chrome?.bellIndicator.isHidden = true
         revealPointerIfHidden()
         phase = .closed
         activity.stop()
@@ -650,21 +738,33 @@ final class TerminalViewController: NSViewController {
         if engine.isRunning { engine.terminate() }
     }
 
+    @objc private func toggleMaximized() { perform(.maximize) }
+
     @objc private func requestClose() {
+        if let controller = (delegate as? SessionController)?.delegate as? AppWindowController {
+            controller.confirmTerminalClose(self) { [weak self] in self?.closeImmediately() }
+        } else {
+            closeImmediately()
+        }
+    }
+
+    private func closeImmediately() {
         terminate()
         delegate?.terminalRequestClose(self)
     }
 
     private func broadcast(_ event: SyncInputEvent) {
-        guard synchronizeInput, synchronizeInputOverride, !isReadOnly else { return }
+        guard synchronizeInput, synchronizeInputOverride, !isReadOnly || !event.requiresWritableTerminal else { return }
         delegate?.terminalSyncInput(self, event: event)
     }
 
     func receiveSynchronizedInput(_ event: SyncInputEvent) {
-        guard !isReadOnly, synchronizeInputOverride else { return }
+        guard synchronizeInputOverride, !isReadOnly || !event.requiresWritableTerminal else { return }
         switch event {
         case let .raw(data): engine.feed(data)
-        case let .paste(text): engine.pasteText(text)
+        case let .key(event): engine.replayKeyInput(event)
+        case let .paste(text): engine.feed(text)
+        case let .committedText(text, key): engine.replayCommittedText(text, key: key)
         case let .reset(clear): engine.reset(clear: clear)
         case .terminalNumber: engine.feed(String(terminalID))
         }
@@ -686,10 +786,20 @@ final class TerminalViewController: NSViewController {
         )
     }
 
+    var isGridFixed: Bool { chrome?.isGridFixed == true }
+
+    var isFindVisible: Bool { chrome?.searchBar.isHidden == false }
+
+    func toggleFind() {
+        if isFindVisible { chrome?.searchBar.dismiss() }
+        else { perform(.find) }
+    }
+
     func perform(_ action: TerminalAction) {
         switch action {
         case .copy: if engine.hasSelection { engine.copySelectionToPasteboard() }
-        case .paste, .pastePrimary: paste()
+        case .paste: paste()
+        case .pastePrimary: paste(primary: true)
         case .selectAll: engine.selectAll()
         case .unselectAll: engine.unselectAll()
         case .zoomIn: fontScale = min(5, fontScale + 0.1); updateFont()
@@ -698,6 +808,7 @@ final class TerminalViewController: NSViewController {
         case .reset: engine.reset(clear: false); broadcast(.reset(clear: false))
         case .resetAndClear: engine.reset(clear: true); broadcast(.reset(clear: true))
         case .readOnly: isReadOnly.toggle()
+        case .fixSize: chrome?.toggleFixedGrid()
         case .splitRight, .splitDown:
             guard !isMaximized, let session = delegate as? SessionController else { return }
             session.addTerminal(relativeTo: uuid, orientation: action == .splitRight ? .horizontal : .vertical, side: .after)
@@ -717,9 +828,11 @@ final class TerminalViewController: NSViewController {
         case .pageDown: engine.scrollPage(up: false)
         case .editOverrides: editOverrides()
         case .toggleMargin: marginEnabled.toggle(); updateFont()
-        case .find: chrome?.searchBar.show(settings: settings)
-        case .findNext: search(.forward)
-        case .findPrevious: search(.backward)
+        case .find:
+            chrome?.searchBar.show(settings: settings)
+            delegate?.terminalDidChangeSearchVisibility(self)
+        case .findNext: chrome?.searchBar.perform(.forward)
+        case .findPrevious: chrome?.searchBar.perform(.backward)
         case .advancedPaste: paste(advanced: true)
         case .bookmark:
             if let window = engine.view.window {
@@ -743,22 +856,24 @@ final class TerminalViewController: NSViewController {
             }
         case .saveScrollback: saveScrollback()
         case .fileBrowser:
-            if let localWorkingDirectory { NSWorkspace.shared.open(URL(fileURLWithPath: localWorkingDirectory, isDirectory: true)) }
+            if let fileBrowserDirectory { NSWorkspace.shared.open(fileBrowserDirectory) }
         case .monitorSilence:
             silenceOverride = !monitorsSilence
-            activity.recordOutput()
+            updateTitle()
             configureActivity()
         case .nextPrompt: if !engine.navigatePrompt(forward: true) { NSSound.beep() }
         case .previousPrompt: if !engine.navigatePrompt(forward: false) { NSSound.beep() }
         case .copyAsHTML:
-            if let text = engine.getSelectedText() {
-                let escaped = text.replacingOccurrences(of: "&", with: "&amp;")
-                    .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+            if let text = engine.getSelectedText(), let html = engine.getSelectedHTML() {
                 let board = NSPasteboard.general
                 board.clearContents()
                 board.setString(text, forType: .string)
-                board.setString("<pre>" + escaped + "</pre>", forType: .html)
+                board.setString(html, forType: .html)
             }
+        case .editProfile:
+            (engine.view.window?.windowController as? AppWindowController)?.showTerminalPreferences(profileID: profileID)
+        case .editEncodings:
+            (engine.view.window?.windowController as? AppWindowController)?.showTerminalPreferences(profileID: nil, editingEncodings: true)
         case .syncInputOverride: synchronizeInputOverride.toggle()
         }
     }
@@ -782,7 +897,7 @@ final class TerminalViewController: NSViewController {
 
     private func renameTerminal() {
         guard let window = engine.view.window, window.attachedSheet == nil else { return }
-        RenameSheet.show(title: UIStrings.text("Rename Terminal"), initial: overrideTitle ?? terminalTitle, in: window) { [weak self] name in
+        RenameSheet.show(title: UIStrings.text("Rename Terminal"), initial: overrideTitle ?? profile.terminalTitle, scope: .terminal, in: window) { [weak self] name in
             guard let self else { return }
             overrideTitle = Self.nonEmpty(name)
             engine.view.window?.makeFirstResponder(engine.view)
@@ -795,9 +910,9 @@ final class TerminalViewController: NSViewController {
         let command = NSTextField(string: overrideCommand ?? "")
         let badge = NSTextField(string: overrideBadge ?? "")
         let fields = NSGridView(views: [
-            [NSTextField(labelWithString: UIStrings.text("Title")), title],
-            [NSTextField(labelWithString: UIStrings.text("Command")), command],
-            [NSTextField(labelWithString: UIStrings.text("Badge")), badge]
+            [NSTextField(labelWithString: UIStrings.text("Title")), title, TitleTokenButton(field: title, scope: .terminal)],
+            [NSTextField(labelWithString: UIStrings.text("Command")), command, NSGridCell.emptyContentView],
+            [NSTextField(labelWithString: UIStrings.text("Badge")), badge, TitleTokenButton(field: badge, scope: .terminal)]
         ])
         title.widthAnchor.constraint(greaterThanOrEqualToConstant: 275).isActive = true
         let alert = NSAlert()
@@ -813,26 +928,19 @@ final class TerminalViewController: NSViewController {
         }
     }
 
-    private func search(_ direction: SearchDirection) {
-        guard let bar = chrome?.searchBar else { return }
-        if bar.isHidden { bar.show(settings: settings) }
-        bar.perform(direction)
-    }
-
-    private func paste(advanced: Bool = false) {
-        let board = NSPasteboard.general
-        guard !isReadOnly, let source = Self.nonEmpty(board.string(forType: .string)) else { return }
+    private func paste(advanced: Bool = false, primary: Bool = false) {
+        let selection = primary ? Self.primarySelection : NSPasteboard.general.string(forType: .string)
+        guard !isReadOnly, let source = Self.nonEmpty(selection) else { return }
         let window = engine.view.window
-        if let window, advanced || settings.pasteAdvancedDefault {
+        if let window, (advanced || settings.pasteAdvancedDefault), source.contains(where: \.isNewline) {
             AdvancedPasteViewController.present(text: source, settings: settings, in: window) { [weak self] in
                 guard let self, !isReadOnly, phase != .closed else { return }
                 insertPaste($0)
             }
             return
         }
-        let transform = AdvancedPasteTransformer(stripFirstCharacter: settings.pasteStripFirstChar,
-                                                 stripTrailingWhitespace: settings.pasteStripTrailingWhitespace)
-        let text = transform.transform(source)
+        let text = AdvancedPasteTransformer.plainText(source, stripPromptMarker: settings.pasteStripFirstChar,
+                                                      stripTrailingWhitespace: settings.pasteStripTrailingWhitespace)
         guard settings.unsafePasteAlert, text.contains(where: { $0.isNewline }), let window else {
             insertPaste(text)
             return

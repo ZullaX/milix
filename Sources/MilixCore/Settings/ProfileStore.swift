@@ -18,8 +18,18 @@ package final class ProfileStore {
 
     // MARK: - Static / Shared
 
-    /// Unique default profile UUID matching gschema convention
-    private static let defaultProfileUUID = "2b7c4080-0ddd-46c5-8f23-563fd789d"
+    static let defaultProfileUUID = "2b7c4080-0ddd-46c5-8f23-563fd3ba789d"
+    private static let legacyDefaultProfileID = "2b7c4080-0ddd-46c5-8f23-563fd789d"
+
+    static func portableProfileID(_ id: String) -> String {
+        id == legacyDefaultProfileID ? defaultProfileUUID : id
+    }
+
+    package func resolveProfileID(_ id: String) -> String? {
+        if index.list.contains(id) { return id }
+        let canonicalID = Self.portableProfileID(id)
+        return index.list.first { Self.portableProfileID($0) == canonicalID }
+    }
 
     // MARK: - Initialization
 
@@ -152,6 +162,36 @@ package final class ProfileStore {
         notifyChange()
 
         return updatedProfile
+    }
+
+    package func importTilixProfiles(from url: URL, includeCommands: Bool = false) throws -> [Profile] {
+        let imported = try TilixConfigurationImport.decode(String(contentsOf: url, encoding: .utf8),
+                                                         includeCommands: includeCommands)
+        var updatedIndex = index
+        var written: [URL] = []
+        do {
+            let profiles = try imported.map { source in
+                var profile = source
+                if resolveProfileID(profile.id) != nil
+                    || updatedIndex.list.contains(where: { $0.caseInsensitiveCompare(profile.id) == .orderedSame })
+                    || FileManager.default.fileExists(atPath: Self.profilePath(for: profile.id).path) {
+                    profile.id = UUID().uuidString
+                }
+                updatedIndex.list.append(profile.id)
+                let path = Self.profilePath(for: profile.id)
+                try JSONEncoder().encode(profile).write(to: path, options: .atomic)
+                written.append(path)
+                return profile
+            }
+            let indexPath = Paths.profilesDir.appendingPathComponent("index.json")
+            try JSONEncoder().encode(updatedIndex).write(to: indexPath, options: .atomic)
+            index = updatedIndex
+            notifyChange()
+            return profiles
+        } catch {
+            for path in written { try? FileManager.default.removeItem(at: path) }
+            throw error
+        }
     }
 
     package func update(_ profile: Profile, id: String) throws {

@@ -23,9 +23,20 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         }
     }
 
+    private final class SidebarViewport: NSView {
+        var acceptsSidebarInput = false
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            acceptsSidebarInput ? super.hitTest(point) : nil
+        }
+    }
+
     private final class ContentView: NSView {
         override var isFlipped: Bool { true }
         let sidebar: NSView
+        private let sidebarViewport = SidebarViewport()
+        private var sidebarRevealed = false
+        private var sidebarTransition = 0
         let sidebarDismissal = SidebarDismissalView()
         let tabs: SessionTabBarView
         let host = NSView()
@@ -44,10 +55,53 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
             toolbar.edgeInsets = NSEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
             toolbar.spacing = 5
             toolbarSeparator.boxType = .separator
-            [toolbar, toolbarSeparator, tabs, terminalBackground, host, sidebarDismissal, sidebar].forEach(addSubview)
+            sidebarViewport.wantsLayer = true
+            sidebarViewport.layer?.masksToBounds = true
+            sidebar.wantsLayer = true
+            sidebar.isHidden = true
+            sidebarViewport.addSubview(sidebar)
+            [toolbar, toolbarSeparator, tabs, terminalBackground, host, sidebarDismissal, sidebarViewport].forEach(addSubview)
         }
 
         required init?(coder: NSCoder) { nil }
+
+        func setSidebarRevealed(_ revealed: Bool, animating: Bool) {
+            guard revealed != sidebarRevealed else { return }
+            sidebarRevealed = revealed
+            sidebarViewport.acceptsSidebarInput = revealed
+            sidebarTransition += 1
+            let transition = sidebarTransition
+
+            layoutSubtreeIfNeeded()
+            let key = "sidebar-slide"
+            guard animating, window?.isVisible == true, sidebar.bounds.width > 0,
+                  !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                  let layer = sidebar.layer else {
+                sidebar.layer?.removeAnimation(forKey: key)
+                sidebar.isHidden = !revealed
+                return
+            }
+            let hiddenOffset = sidebar.bounds.width * (sidebarOnRight ? 1 : -1)
+            let currentOffset = sidebar.isHidden ? hiddenOffset
+                : layer.presentation()?.affineTransform().tx ?? 0
+            let animation = CABasicAnimation(keyPath: "transform.translation.x")
+            animation.fromValue = currentOffset
+            animation.toValue = revealed ? 0 : hiddenOffset
+            animation.duration = 0.18
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animation.fillMode = .forwards
+            animation.isRemovedOnCompletion = false
+            sidebar.isHidden = false
+
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self] in
+                guard let self, sidebarTransition == transition else { return }
+                sidebar.isHidden = !revealed
+                sidebar.layer?.removeAnimation(forKey: key)
+            }
+            layer.add(animation, forKey: key)
+            CATransaction.commit()
+        }
 
         override func layout() {
             super.layout()
@@ -57,8 +111,9 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
             toolbarSeparator.frame = separator.slice
             var area = separator.remainder
             let sidebarWidth: CGFloat = min(210, area.width / 3)
-            sidebar.frame = NSRect(x: sidebarOnRight ? area.maxX - sidebarWidth : area.minX,
-                                   y: area.minY, width: sidebarWidth, height: area.height)
+            sidebarViewport.frame = NSRect(x: sidebarOnRight ? area.maxX - sidebarWidth : area.minX,
+                                           y: area.minY, width: sidebarWidth, height: area.height)
+            sidebar.frame = sidebarViewport.bounds
             sidebarDismissal.frame = area
             if !tabs.isHidden {
                 let vertical = position == .left || position == .right
@@ -92,14 +147,15 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     var onDetachTerminal: ((SessionController, TerminalViewController, NSPoint?) -> Void)?
     var onDetachSession: ((SessionController, NSPoint?) -> Void)?
     var onPullTabOut: ((SessionController, NSPoint) -> Void)?
-    var onNewWindow: (() -> Void)?
+    var onNewWindow: ((TerminalViewController?) -> Void)?
     var onBecomeKey: ((AppWindowController) -> Void)?
     var onClose: ((AppWindowController) -> Void)?
     private let factory: TerminalFactory
     private let profiles: ProfileStore
     private let settings: AppSettings
     private var sessionFiles: SessionFileService { SessionFileService(settings: settings) }
-    private let postNotification: (String, String, String) -> Void
+    private let notificationWindowIsKey: (NSWindow?) -> Bool
+    private let postNotification: (String, String, String, TerminalNotificationTarget) -> Void
     private let confirm: ClosePrompt.Presenter
     private let preferredScreen: NSScreen?
     let tabs = SessionTabBarView(frame: NSRect(x: 0, y: 0, width: 800, height: 34))
@@ -107,36 +163,46 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     private var content: ContentView!
     private var sidebarRequested = false
     private var sidebarButton: SidebarButton?
-    private var notifications: Set<String> = []
+    private var notifications: [String: [String]] = [:]
+    private var sessionsWithNewOutput: Set<String> = []
     private var attachedSession: SessionController?
     private var pendingSidebarThumbnails: Set<String> = []
     private var settingsObserver: NSObjectProtocol?
     private var promptPending = false
     private var launched = false
+    private var useInitialProfileGrid = false
+    private var initialDocumentSize: NSSize?
+    private var windowTitleOverride: String?
     private var windowStyleOverride: String?
     private var preferences: PreferencesWindowController?
     lazy var terminalMenuItem = NSMenuItem()
     private weak var menuTerminal: TerminalViewController?
 
     var tabsVisible: Bool { !tabs.isHidden }
-    var sidebarVisible: Bool { !sidebar.view.isHidden }
+    var sidebarVisible: Bool { sidebarRequested && !settings.useTabs && !sessions.isEmpty }
 
     init(profiles: ProfileStore, settings: AppSettings, factory: TerminalFactory? = nil, preferredScreen: NSScreen? = nil, quake: Bool = false,
-         postNotification: @escaping (String, String, String) -> Void = {
-             UserNotificationsGateway.shared.post(identifier: $0, title: $1, body: $2)
-         }, confirm: @escaping ClosePrompt.Presenter = ClosePrompt.present) {
+         postNotification: @escaping (String, String, String, TerminalNotificationTarget) -> Void = {
+             UserNotificationsGateway.shared.post(identifier: $0, title: $1, body: $2, target: $3)
+         }, notificationWindowIsKey: @escaping (NSWindow?) -> Bool = { $0?.isKeyWindow == true },
+         confirm: @escaping ClosePrompt.Presenter = ClosePrompt.present) {
         self.profiles = profiles
         self.settings = settings
         self.factory = factory ?? DefaultTerminalFactory(profiles: profiles, settings: settings)
         self.confirm = confirm
         self.postNotification = postNotification
+        self.notificationWindowIsKey = notificationWindowIsKey
         self.preferredScreen = preferredScreen
         let frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        let window = quake ? QuakePanel(frame: frame) : NSWindow(contentRect: frame,
+        let window = quake ? QuakePanel(frame: frame) : TitleEditableWindow(contentRect: frame,
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         super.init(window: window)
         isQuake = quake
         window.delegate = self
+        if let editable = window as? TitleEditableWindow {
+            editable.requiresControlForTitleEdit = { [weak settings] in settings?.controlClickTitlebar ?? false }
+            editable.onEditTitle = { [weak self] in self?.renameWindow() }
+        }
         window.isReleasedWhenClosed = false
         window.hasShadow = true
         if !quake { window.collectionBehavior.formUnion([.fullScreenPrimary, .moveToActiveSpace]) }
@@ -147,7 +213,7 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         window.center()
         if !quake { restoreFrame() }
         if let preferredScreen { window.keepOnScreen(preferredScreen) }
-        tabs.prepareDrag = { [weak self] in self?.activateSession(uuid: $0) }
+        tabs.prepareDrag = { [weak self] in self?.prepareLiveTabDrag(uuid: $0) }
         tabs.onSelect = { [weak self] in self?.activateSession(uuid: $0) }
         tabs.onRename = { [weak self] in self?.renameSession(uuid: $0) }
         tabs.onClose = { [weak self] in self?.closeSession(uuid: $0) }
@@ -171,6 +237,7 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
             self?.setSidebarVisible(false, restoreFocus: false)
             self?.activateSession(uuid: id)
         }
+        sidebar.onReorder = { [weak self] from, to in self?.reorderSession(from: from, to: to) }
         sidebar.onDismiss = { [weak self] in self?.setSidebarVisible(false) }
         content.sidebarDismissal.dismiss = { [weak self] in self?.setSidebarVisible(false) }
         sidebar.onClose = { [weak self] in self?.closeSession(uuid: $0) }
@@ -202,18 +269,31 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     required init?(coder: NSCoder) { nil }
     deinit { if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) } }
 
-    func launch(createDefaultSession: Bool = true) {
+    func launch(createDefaultSession: Bool = true, restoreSavedState: Bool = true,
+                options: CommandLineParams? = nil) {
         guard !launched else { return }
-        launched = true
         if createDefaultSession && sessions.isEmpty { createSession(profileID: profiles.defaultProfileID, workingDirectory: nil) }
         else if let activeSessionIndex { activateSession(index: activeSessionIndex) }
+        if let style = options?.windowStyle { windowStyleOverride = style; applyWindowStyle() }
+        if let session = activeSession, let terminal = session.activeTerminal {
+            if let geometry = options?.geometry {
+                sizeWindow(for: terminal, columns: geometry.columns, rows: geometry.rows)
+            } else if let size = initialDocumentSize, let screen = preferredScreen ?? window?.screen ?? NSScreen.main {
+                sizeWindow(for: session.view, to: size, within: screen)
+            } else if useInitialProfileGrid {
+                sizeWindow(for: terminal, columns: terminal.initialColumns, rows: terminal.initialRows)
+            }
+        }
+        launched = true
         content.layoutSubtreeIfNeeded()
+        activeSession?.start()
         showWindow(nil)
         window?.orderFrontRegardless()
         window?.makeKeyAndOrderFront(nil)
         window?.invalidateShadow()
+        content.layoutSubtreeIfNeeded()
         if let session = activeSession, let terminal = session.activeTerminalUUID() { session.focus(uuid: terminal) }
-        if !isQuake, settings.windowSaveState, let window {
+        if restoreSavedState, options?.geometry == nil, !isQuake, settings.windowSaveState, let window {
             if settings.windowState & Self.fullscreenState != 0 { window.toggleFullScreen(nil) }
             else if settings.windowState & Self.maximizedState != 0, !window.isZoomed { window.zoom(nil) }
         }
@@ -221,8 +301,10 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
 
     @discardableResult
     func createSession(profileID: String, workingDirectory: String?, title: String? = nil,
-                       command: String? = nil) -> SessionController {
+                       command: String? = nil, name: String = "") -> SessionController {
+        useInitialProfileGrid = !launched && !isQuake && sessions.isEmpty
         let session = SessionController(profileID: profileID, workingDirectory: workingDirectory, factory: factory, settings: settings)
+        session.name = name
         session.activeTerminal?.overrideTitle = title
         session.activeTerminal?.overrideCommand = command
         insertSession(session)
@@ -270,8 +352,13 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     func openSession(_ document: SessionDocument, fileURL: URL? = nil) throws {
         var document = document
         if sessions.contains(where: { $0.uuid == document.uuid }) { document.uuid = UUID().uuidString }
-        let session = try SessionController(from: document, factory: factory, settings: settings)
+        content.layoutSubtreeIfNeeded()
+        let session = try SessionController(from: document, initialSize: content.host.bounds.size,
+                                            factory: factory, settings: settings)
         session.fileURL = fileURL
+        if !launched, !isQuake, sessions.isEmpty, document.width > 0, document.height > 0 {
+            initialDocumentSize = NSSize(width: document.width, height: document.height)
+        }
         insertSession(session)
     }
 
@@ -306,8 +393,8 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         }
     }
 
-    private func saveActiveSession(asCopy: Bool) {
-        guard let session = activeSession, let window, window.attachedSheet == nil else { return }
+    private func saveSession(_ session: SessionController?, asCopy: Bool) {
+        guard let session, let window, window.attachedSheet == nil else { return }
         if !asCopy, let url = session.fileURL {
             do { try saveSession(session, to: url) } catch { reportLaunchError(error) }
             return
@@ -339,7 +426,11 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
 
     @objc private func openRecent(_ item: NSMenuItem) {
         guard let url = item.representedObject as? URL else { return }
-        do { try openSession(from: url) } catch { reportLaunchError(error) }
+        do { try openSession(from: url) }
+        catch {
+            sessionFiles.forget(url)
+            reportLaunchError(error)
+        }
     }
 
     @objc private func clearRecent() { sessionFiles.clearRecent() }
@@ -356,6 +447,33 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         activateSession(index: sessions.count - 1)
     }
 
+    private func sizeWindow(for terminal: TerminalViewController, columns: Int, rows: Int) {
+        content.layoutSubtreeIfNeeded()
+        guard let size = terminal.viewSize(columns: columns, rows: rows) else { return }
+        sizeWindow(for: terminal.terminalView, to: size)
+    }
+
+    private func sizeWindow(for view: NSView, to size: NSSize, within screen: NSScreen? = nil) {
+        guard let window else { return }
+        content.layoutSubtreeIfNeeded()
+        let contentSize = NSSize(width: content.bounds.width - view.bounds.width + size.width,
+                                 height: content.bounds.height - view.bounds.height + size.height)
+        let frameSize = window.frameRect(forContentRect: NSRect(origin: .zero, size: contentSize)).size
+        if let screen {
+            let available = screen.visibleFrame.size
+            let fittedFrame = NSSize(width: min(available.width, max(window.minSize.width, frameSize.width)),
+                                     height: min(available.height, max(window.minSize.height, frameSize.height)))
+            window.setContentSize(window.contentRect(forFrameRect: NSRect(origin: .zero, size: fittedFrame)).size)
+            window.keepOnScreen(screen)
+            content.layoutSubtreeIfNeeded()
+            return
+        }
+        window.minSize = NSSize(width: min(window.minSize.width, frameSize.width),
+                                height: min(window.minSize.height, frameSize.height))
+        window.setContentSize(contentSize)
+        content.layoutSubtreeIfNeeded()
+    }
+
     func applyWindowOptions(_ options: CommandLineParams) {
         guard let window else { return }
         if let style = options.windowStyle {
@@ -363,16 +481,11 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
             applyWindowStyle()
         }
         if let geometry = options.geometry, let terminal = activeSession?.activeTerminal {
-            let frame = terminal.terminalView.frame
-            let cellWidth = frame.width / CGFloat(max(1, terminal.columns))
-            let cellHeight = frame.height / CGFloat(max(1, terminal.rows))
-            let body = window.contentRect(forFrameRect: window.frame)
-            window.setContentSize(NSSize(width: max(350, body.width - frame.width + CGFloat(geometry.columns) * cellWidth),
-                                         height: max(200, body.height - frame.height + CGFloat(geometry.rows) * cellHeight)))
+            sizeWindow(for: terminal, columns: geometry.columns, rows: geometry.rows)
             if let x = geometry.x, let y = geometry.y, let screen = window.screen ?? NSScreen.main {
                 let area = screen.visibleFrame
-                let horizontal = x < 0 ? area.maxX - window.frame.width + CGFloat(x) : area.minX + CGFloat(x)
-                let vertical = y < 0 ? area.minY - CGFloat(y) : area.maxY - window.frame.height - CGFloat(y)
+                let horizontal = geometry.alignsRight ? area.maxX - window.frame.width + CGFloat(x) : area.minX + CGFloat(x)
+                let vertical = geometry.alignsBottom ? area.minY - CGFloat(y) : area.maxY - window.frame.height - CGFloat(y)
                 window.setFrameOrigin(NSPoint(x: horizontal, y: vertical))
             }
         }
@@ -404,11 +517,32 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         if let index = sessions.firstIndex(where: { $0.uuid == uuid }) { activateSession(index: index) }
     }
 
+    func revealSession(_ session: SessionController, terminalUUID: String? = nil) {
+        if sidebarVisible { setSidebarVisible(false, restoreFocus: false) }
+        activateSession(uuid: session.uuid)
+        if let terminalUUID { session.focus(uuid: terminalUUID) }
+    }
+
+    private func prepareLiveTabDrag(uuid: String) -> LiveSessionDragWindow? {
+        activateSession(uuid: uuid)
+        guard let session = activeSession, session.uuid == uuid, !session.view.bounds.isEmpty else { return nil }
+        return LiveSessionDragWindow(sessionView: session.view,
+                                     title: WindowTitleController.sessionName(session, settings: settings)) {
+            [weak self, weak session] in
+            guard let self, let session, attachedSession === session else { return }
+            session.view.frame = content.host.bounds
+            session.view.autoresizingMask = [.width, .height]
+            content.host.addSubview(session.view)
+            if let id = session.activeTerminalUUID() { session.focus(uuid: id) }
+        }
+    }
+
     func activateSession(index: Int) {
         guard sessions.indices.contains(index) else { return }
         activeSessionIndex = index
         let session = sessions[index]
-        notifications.remove(session.uuid)
+        notifications.removeValue(forKey: session.uuid)
+        sessionsWithNewOutput.remove(session.uuid)
         if attachedSession !== session {
             if let previous = attachedSession {
                 previous.captureThumbnail()
@@ -445,6 +579,12 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         if let selected { activateSession(uuid: selected) }
     }
 
+    func confirmTerminalClose(_ terminal: TerminalViewController, close: @escaping () -> Void) {
+        guard settings.promptOnCloseProcess, terminal.isBusy else { close(); return }
+        askClose(title: UIStrings.text("Close Terminal?"),
+                 message: UIStrings.text("A process is still running in this terminal."), action: close)
+    }
+
     func closeSession(uuid: String) {
         guard let session = sessions.first(where: { $0.uuid == uuid }) else { return }
         if settings.promptOnCloseProcess && session.hasBusyProcesses {
@@ -461,7 +601,8 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         guard let index = sessions.firstIndex(where: { $0.uuid == uuid }) else { return nil }
         let selected = activeSession?.uuid
         let session = sessions.remove(at: index)
-        notifications.remove(uuid)
+        notifications.removeValue(forKey: uuid)
+        sessionsWithNewOutput.remove(uuid)
         if terminate { session.terminate() }
         if attachedSession === session {
             session.view.removeFromSuperview()
@@ -488,32 +629,40 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         return session
     }
 
+    func handleSidebarNavigationKey(_ event: NSEvent) -> Bool {
+        sidebarVisible && sidebar.handleNavigationKey(event)
+    }
+
     func toggleSidebar() {
         guard !settings.useTabs, activeSession != nil else { return }
         setSidebarVisible(!sidebarVisible)
     }
 
     private func setSidebarVisible(_ visible: Bool, restoreFocus: Bool = true) {
-        let wasVisible = sidebarVisible
+        let wasRequested = sidebarRequested
         sidebarRequested = visible
-        refresh()
+        refresh(animateSidebar: true)
         if visible {
             content.layoutSubtreeIfNeeded()
             sidebar.focus()
             for session in sessions { scheduleSidebarPreview(for: session) }
-        } else if wasVisible, restoreFocus, let session = activeSession, let id = session.activeTerminalUUID() {
+        } else if wasRequested, restoreFocus, let session = activeSession, let id = session.activeTerminalUUID() {
             session.focus(uuid: id)
         }
     }
 
     func toggleFullscreen() { window?.toggleFullScreen(nil) }
 
-    private func refresh() {
+    private func refresh(animateSidebar: Bool = false) {
         updateWindowOpacity()
+        let activeTerminal = activeSession?.activeTerminal
+        findButton?.isEnabled = activeTerminal != nil
+        findButton?.state = activeTerminal?.isFindVisible == true ? .on : .off
         let selected = activeSession?.uuid
         let items = sessions.map {
             SessionListItem(uuid: $0.uuid, name: WindowTitleController.sessionName($0, settings: settings),
-                            hasNotification: notifications.contains($0.uuid))
+                            notifications: notifications[$0.uuid] ?? [],
+                            hasNewOutput: sessionsWithNewOutput.contains($0.uuid))
         }
         let tabPosition = isQuake ? settings.quakeTabPosition : settings.tabPosition
         tabs.vertical = tabPosition == .left || tabPosition == .right
@@ -522,20 +671,20 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         tabs.display(items, selected: selected)
         sidebar.display(items, selected: selected)
         tabs.isHidden = !settings.useTabs
-        sidebar.view.isHidden = settings.useTabs || !sidebarRequested || sessions.isEmpty
         content.sidebarDismissal.isHidden = !sidebarVisible
         sidebarButton?.isHidden = settings.useTabs
         sidebarButton?.isEnabled = !sessions.isEmpty
         sidebarButton?.state = sidebarVisible ? .on : .off
-        sidebarButton?.title = "\(activeSessionIndex.map { $0 + 1 } ?? 0) / \(sessions.count)"
-        if let sidebarButton {
-            let symbol = sidebarVisible ? "chevron.up" : "chevron.down"
-            sidebarButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        }
+        let notificationCount = notifications.values.reduce(0) { $0 + $1.count }
+        let sessionCount = "\(activeSessionIndex.map { $0 + 1 } ?? 0) / \(sessions.count)"
+        sidebarButton?.title = notificationCount == 0 ? sessionCount : sessionCount + " (\(notificationCount))"
+        sidebarButton?.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
         content.sidebarOnRight = settings.sidebarOnRight
         content.position = tabPosition
         content.needsLayout = true
-        window?.title = WindowTitleController.windowTitle(activeSession, settings: settings)
+        content.setSidebarRevealed(sidebarVisible, animating: animateSidebar && !settings.useTabs)
+        window?.title = WindowTitleController.windowTitle(activeSession, settings: settings, template: windowTitleOverride,
+                                                           sessionIndex: activeSessionIndex, sessionCount: sessions.count)
         let terminal = activeSession?.activeTerminal
         let synchronizeItem = NSApp.mainMenu?.items.compactMap(\.submenu).lazy
             .compactMap { $0.items.first { $0.representedObject as? String == "session-synchronize-input" } }.first
@@ -568,6 +717,10 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     }
 
     func sessionDidRenderOutput(_ session: SessionController) {
+        if session !== activeSession, sessions.contains(where: { $0 === session }),
+           sessionsWithNewOutput.insert(session.uuid).inserted, settings.useTabs {
+            refresh()
+        }
         scheduleSidebarPreview(for: session)
     }
 
@@ -589,12 +742,18 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
     }
 
     func sessionDidReceiveNotification(_ session: SessionController, terminal: TerminalViewController,
-                                       title: String, body: String, silence: Bool) {
-        let focused = activeSession === session && session.activeTerminal === terminal && window?.isKeyWindow == true
-        guard silence || (settings.notifyOnProcessComplete && !focused) else { return }
-        if session !== activeSession { notifications.insert(session.uuid); refresh() }
-        postNotification(terminal.uuid + (silence ? ".silence" : ".completed"), title,
-                         WindowTitleController.sessionName(session, settings: settings) + " — " + body)
+                                       title: String, body: String, kind: TerminalNotificationKind) {
+        let windowIsActive = notificationWindowIsKey(window)
+        let focused = activeSession === session && session.activeTerminal === terminal && windowIsActive
+        guard !focused, kind != .completed || settings.notifyOnProcessComplete else { return }
+        if session !== activeSession, sessions.contains(where: { $0 === session }) {
+            notifications[session.uuid, default: []].append(body)
+            refresh()
+        }
+        guard settings.notifyOnProcessComplete, !windowIsActive else { return }
+        let message = kind == .application ? body : WindowTitleController.sessionName(session, settings: settings) + " — " + body
+        postNotification(terminal.uuid + "." + kind.rawValue, title, message,
+                         TerminalNotificationTarget(terminalUUID: terminal.uuid, sessionUUID: session.uuid))
     }
 
     @objc func testNotification() {
@@ -618,25 +777,38 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         }
     }
 
-    private var closeReason: String? {
+    private var closeReason: (here: String, elsewhere: String)? {
         if settings.promptOnCloseProcess && sessions.contains(where: { $0.hasBusyProcesses }) {
-            return "A process is still running in this window."
+            return (UIStrings.text("A process is still running in this window."),
+                    UIStrings.text("A process is still running in another Milix window."))
         }
         if settings.promptOnClose && sessions.count > 1 {
-            return "There are multiple sessions open in this window."
+            return (UIStrings.text("There are multiple sessions open in this window."),
+                    UIStrings.text("Another Milix window has multiple open sessions."))
         }
         return nil
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard let reason = closeReason else { return true }
-        askClose(title: UIStrings.text("Close Window?"), message: reason) { [weak sender] in sender?.close() }
+        askClose(title: UIStrings.text("Close Window?"), message: reason.here) { [weak sender] in sender?.close() }
         return false
     }
 
-    func confirmQuit(_ completion: @escaping (Bool) -> Void) -> Bool {
-        guard let reason = closeReason, window?.isVisible == true else { return false }
-        askClose(title: UIStrings.text("Quit Milix?"), message: reason, action: { completion(true) }, canceled: { completion(false) })
+    var canPresentQuitConfirmation: Bool {
+        window?.isVisible == true && window?.isMiniaturized == false
+    }
+
+    func confirmQuit(fallback: AppWindowController?, _ completion: @escaping (Bool) -> Void) -> Bool {
+        guard let reason = closeReason, let window else { return false }
+        let presenter = canPresentQuitConfirmation ? self : fallback ?? self
+        if !presenter.canPresentQuitConfirmation {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
+        presenter.askClose(title: UIStrings.text("Quit Milix?"),
+                           message: presenter === self ? reason.here : reason.elsewhere,
+                           action: { completion(true) }, canceled: { completion(false) })
         return true
     }
 
@@ -678,53 +850,104 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         settings.windowState = fullscreen ? Self.fullscreenState : (zoomed ? Self.maximizedState : 0)
     }
 
-    private func newSession() {
+    func newSession(profileID: String, workingDirectory: String?, title: String? = nil, command: String? = nil) {
         if sidebarVisible { setSidebarVisible(false) }
-        let directory = activeSession?.activeTerminal?.localWorkingDirectory
-        guard settings.promptOnNewSession, let window, window.attachedSheet == nil else {
-            if !settings.promptOnNewSession { createSession(profileID: profiles.defaultProfileID, workingDirectory: directory) }
+        guard settings.promptOnNewSession else {
+            createSession(profileID: profileID, workingDirectory: workingDirectory, title: title, command: command)
             return
         }
+        guard let window, window.attachedSheet == nil else { return }
         let ids = profiles.allProfileIDs()
-        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 240, height: 28))
+        let picker = NSPopUpButton()
         picker.addItems(withTitles: ids.map { profiles.profile(id: $0).name })
-        if let index = ids.firstIndex(of: profiles.defaultProfileID) { picker.selectItem(at: index) }
+        if let index = ids.firstIndex(of: profileID) { picker.selectItem(at: index) }
+
+        let nameField = NSTextField(string: settings.sessionName)
+        nameField.setAccessibilityLabel(UIStrings.text("Name"))
+        nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 240).isActive = true
+        let fields = NSGridView(views: [
+            [NSTextField(labelWithString: UIStrings.text("Name")), nameField],
+            [NSTextField(labelWithString: UIStrings.text("Profile")), picker],
+        ])
+        fields.column(at: 0).xPlacement = .trailing
+        fields.column(at: 1).xPlacement = .fill
+        fields.rowSpacing = 8
+        fields.frame.size = fields.fittingSize
+
         let alert = NSAlert()
         alert.messageText = UIStrings.text("New Session")
-        alert.accessoryView = picker
+        alert.accessoryView = fields
         alert.addButton(withTitle: UIStrings.text("Create"))
         alert.addButton(withTitle: UIStrings.text("Cancel"))
+        alert.window.initialFirstResponder = nameField
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .alertFirstButtonReturn else { return }
+            guard response == .alertFirstButtonReturn else { return }
+            let name = nameField.stringValue
             let index = picker.indexOfSelectedItem
-            createSession(profileID: ids.indices.contains(index) ? ids[index] : profiles.defaultProfileID,
-                          workingDirectory: directory)
+            let chosenProfile = ids.indices.contains(index) ? ids[index] : profileID
+            DispatchQueue.main.async {
+                self?.createSession(profileID: chosenProfile, workingDirectory: workingDirectory,
+                                    title: title, command: command, name: name)
+            }
+        }
+        nameField.selectText(nil)
+    }
+
+    private func renameWindow() {
+        guard let window, window.attachedSheet == nil else { return }
+        RenameSheet.show(title: UIStrings.text("Rename Window"), initial: windowTitleOverride ?? settings.appTitle,
+                         scope: .window, in: window) { [weak self] name in
+            self?.windowTitleOverride = name.isEmpty ? nil : name
+            self?.refresh()
         }
     }
 
     private func renameSession(uuid: String? = nil) {
         let session = uuid.flatMap { id in sessions.first { $0.uuid == id } } ?? activeSession
         guard let window, window.attachedSheet == nil, let session else { return }
-        let initial = session.name.isEmpty ? WindowTitleController.sessionName(session, settings: settings) : session.name
-        RenameSheet.show(title: UIStrings.text("Rename Session"), initial: initial, in: window) { [weak session] name in
+        let initial = session.name.isEmpty ? settings.sessionName : session.name
+        RenameSheet.show(title: UIStrings.text("Rename Session"), initial: initial, scope: .session, in: window) { [weak session] name in
             session?.name = name
         }
     }
 
+    private func splitState(for source: TerminalViewController, launch: CommandLineParams) -> TerminalState? {
+        var profile = source.selectedProfileID
+        if let requested = launch.profile {
+            guard let match = profiles.allProfileIDs().first(where: {
+                $0 == requested || profiles.profile(id: $0).name == requested
+            }) else { return nil }
+            profile = match
+        }
+        let directory = launch.workingDirectory ?? launch.invocationDirectory ?? source.localWorkingDirectory ?? ""
+        if !directory.isEmpty {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory),
+                  isDirectory.boolValue else { return nil }
+        }
+        return TerminalState(profileID: profile, directory: directory, overrideTitle: launch.title,
+                             overrideCommand: launch.command)
+    }
+
     @discardableResult
-    func performAction(_ id: String) -> Bool {
-        let session = activeSession
-        let terminal = activeTerminalUUID
+    func performAction(_ id: String, session: SessionController? = nil, terminalUUID: String? = nil,
+                       launch: CommandLineParams? = nil) -> Bool {
+        let session = session ?? activeSession
+        let terminal = terminalUUID ?? session?.activeTerminalUUID()
         switch id {
-        case "app-new-window": onNewWindow?()
+        case "app-new-window": onNewWindow?(terminal.flatMap { session?.terminal(uuid: $0) })
         case "app-preferences": showPreferences()
         case "app-shortcuts": showShortcutList()
         case "app-about": showAbout()
         case "app-toggle-quake": onToggleQuake?()
-        case "win-new-session": newSession()
+        case "win-new-session":
+            let source = terminal.flatMap { session?.terminal(uuid: $0) }
+            newSession(profileID: source?.selectedProfileID ?? profiles.defaultProfileID,
+                       workingDirectory: source?.localWorkingDirectory)
         case "win-view-sidebar": toggleSidebar()
         case "win-toggle-tabs": settings.useTabs.toggle()
         case "win-fullscreen": toggleFullscreen()
+        case "win-rename-window": renameWindow()
         case "win-switch-to-next-session": nextSession()
         case "win-switch-to-previous-session": previousSession()
         case "win-reorder-previous-session", "win-reorder-next-session":
@@ -732,23 +955,31 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
                 reorderSession(from: index, to: index + (id == "win-reorder-previous-session" ? -1 : 1))
             }
         case "session-open": chooseSessionFiles()
-        case "session-save": saveActiveSession(asCopy: false)
-        case "session-save-as": saveActiveSession(asCopy: true)
+        case "session-save": saveSession(session, asCopy: false)
+        case "session-save-as": saveSession(session, asCopy: true)
         case "session-detach": if let session { onDetachSession?(session, nil) }
         case "session-close": if let session { closeSession(uuid: session.uuid) }
-        case "session-name": renameSession()
+        case "session-name": renameSession(uuid: session?.uuid)
         case "session-synchronize-input": session?.synchronizeInput.toggle()
-        case "session-add-right", "session-add-down":
-            if let terminal {
-                session?.addTerminal(relativeTo: terminal, orientation: id == "session-add-right" ? .horizontal : .vertical, side: .after)
+        case "session-add-right", "session-add-down", "session-add-auto":
+            guard let session, let terminal, let source = session.terminal(uuid: terminal) else { return false }
+            let state = launch.flatMap { splitState(for: source, launch: $0) }
+            if launch != nil && state == nil { return false }
+            if id == "session-add-auto" {
+                session.addAuto(relativeTo: terminal, state: state)
+            } else {
+                session.addTerminal(relativeTo: terminal, orientation: id == "session-add-right" ? .horizontal : .vertical,
+                                    side: .after, state: state)
             }
-        case "session-add-auto": if let terminal { session?.addAuto(relativeTo: terminal) }
         case "session-switch-to-next-terminal": session?.focusNext()
         case "session-switch-to-previous-terminal": session?.focusPrevious()
-        case "terminal-profile-preference": showPreferences(profileID: session?.activeTerminal?.profileID)
+        case "terminal-encoding-preference": showTerminalPreferences(profileID: nil, editingEncodings: true)
+        case "terminal-profile-preference":
+            showTerminalPreferences(profileID: terminal.flatMap { session?.terminal(uuid: $0)?.profileID })
         case "session-maximize": session?.maximizeTerminal(uuid: session?.maximizedUUID == nil ? terminal : nil)
         default:
-            if let action = ActionRouter.terminalActions[id], let terminal = session?.activeTerminal { terminal.perform(action) }
+            if let action = ActionRouter.terminalActions[id],
+               let target = terminal.flatMap({ session?.terminal(uuid: $0) }) { target.perform(action) }
             else if let index = actionIndex(id, prefix: "win-switch-to-session-") { activateSession(index: index) }
             else if let index = actionIndex(id, prefix: "session-switch-to-terminal-"), let session {
                 let terminals = session.terminalUUIDs()
@@ -763,7 +994,7 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
 
     private func actionIndex(_ id: String, prefix: String) -> Int? {
         guard id.hasPrefix(prefix), let index = Int(id.dropFirst(prefix.count)), (0...9).contains(index) else { return nil }
-        return index
+        return index == 0 ? 9 : index - 1
     }
 
     private func direction(_ id: String, prefix: String) -> FocusDirection? {
@@ -785,6 +1016,8 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         ("terminal-find", "Find", "magnifyingglass"),
         ("actions", "Session Actions", "ellipsis.circle")
     ]
+
+    private weak var findButton: NSButton?
 
     private func configureToolbar() {
         for definition in Self.toolbarItems {
@@ -810,6 +1043,8 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
             button.refusesFirstResponder = true
             button.toolTip = UIStrings.text(definition.title)
             if definition.id == "terminal-find" {
+                button.setButtonType(.pushOnPushOff)
+                findButton = button
                 let spacer = NSView()
                 spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
                 content.toolbar.addArrangedSubview(spacer)
@@ -824,6 +1059,8 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         if id == "actions" {
             let edge = sender.isFlipped ? sender.bounds.maxY : sender.bounds.minY
             toolbarActionsMenu().popUp(positioning: nil, at: NSPoint(x: sender.bounds.minX, y: edge), in: sender)
+        } else if id == "terminal-find" {
+            activeSession?.activeTerminal?.toggleFind()
         } else {
             performAction(id)
         }
@@ -869,13 +1106,22 @@ final class AppWindowController: NSWindowController, NSWindowDelegate, SessionDe
         return menu
     }
 
-    @objc func showPreferences() { showPreferences(profileID: nil) }
+    @objc func showPreferences() { showTerminalPreferences(profileID: nil) }
 
-    private func showPreferences(profileID: String?) {
+    func showTerminalPreferences(profileID: String?, editingEncodings: Bool = false) {
         if preferences == nil {
             preferences = PreferencesWindowController(settings: settings, profiles: profiles, preferredScreen: preferredScreen)
         }
-        preferences?.show(profileID: profileID)
+        preferences?.show(profileID: profileID, editingEncodings: editingEncodings)
+    }
+
+    func openKeyboardMenu() -> Bool {
+        guard let source = NSApp.mainMenu, let canvas = window?.contentView else { return false }
+        let menu = MainMenuBuilder.keyboardMenu(from: source)
+        guard !menu.items.isEmpty else { return false }
+        let edge = canvas.isFlipped ? canvas.bounds.minY : canvas.bounds.maxY
+        menu.popUp(positioning: nil, at: NSPoint(x: canvas.bounds.minX, y: edge), in: canvas)
+        return true
     }
 
     func installMainMenu() {

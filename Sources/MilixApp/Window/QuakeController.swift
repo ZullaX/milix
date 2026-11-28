@@ -19,6 +19,11 @@ final class QuakeController {
         observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: windowController.window, queue: .main) {
             [weak self] _ in self?.cancelHide()
         })
+        observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            guard let self, windowController.window?.isVisible == true else { return }
+            applyGeometry()
+        })
         observers.append(center.addObserver(forName: .tilixSettingsChanged, object: settings, queue: .main) {
             [weak self] note in
             guard let self, (note.userInfo?["key"] as? String)?.hasPrefix("quake-") == true else { return }
@@ -39,7 +44,6 @@ final class QuakeController {
         guard let panel = windowController.window else { return }
         cancelHide()
         applyGeometry()
-        NSApp.activate(ignoringOtherApps: true)
         windowController.launch()
         panel.makeKeyAndOrderFront(nil)
         if let session = windowController.activeSession, let uuid = session.activeTerminalUUID() {
@@ -72,8 +76,7 @@ final class QuakeController {
     private func applyGeometry() {
         guard let panel = windowController.window, let screen = chosenScreen() else { return }
         panel.level = settings.quakeKeepOnTop ? .floating : .normal
-        panel.collectionBehavior = settings.quakeShowOnAllWorkspaces
-            ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.collectionBehavior = Self.collectionBehavior(allWorkspaces: settings.quakeShowOnAllWorkspaces)
         panel.animationBehavior = settings.quakeDisableAnimation ? .none : .utilityWindow
         panel.setFrame(Self.frame(in: screen.visibleFrame, widthPercent: settings.quakeWidthPercent,
                                  heightPercent: settings.quakeHeightPercent, alignment: settings.quakeAlignment,
@@ -81,13 +84,35 @@ final class QuakeController {
     }
 
     private func chosenScreen() -> NSScreen? {
-        if let preferredScreen { return preferredScreen }
         let screens = NSScreen.screens
-        if settings.quakeActiveMonitor {
-            return screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? screens.first
+        let screenKey = NSDeviceDescriptionKey("NSScreenNumber")
+        if let preferredID = preferredScreen?.deviceDescription[screenKey] as? NSNumber,
+           let preferred = screens.first(where: { $0.deviceDescription[screenKey] as? NSNumber == preferredID }) {
+            return preferred
         }
-        let index = settings.quakeSpecificMonitor
-        return screens.indices.contains(index) ? screens[index] : NSScreen.main ?? screens.first
+        let pointer = settings.quakeActiveMonitor ? NSEvent.mouseLocation : nil
+        guard let index = Self.displayIndex(frames: screens.map(\.frame), pointer: pointer,
+                                            configuredIndex: settings.quakeSpecificMonitor) else { return nil }
+        return screens[index]
+    }
+
+    static func collectionBehavior(allWorkspaces: Bool) -> NSWindow.CollectionBehavior {
+        let spaces: NSWindow.CollectionBehavior = allWorkspaces ? .canJoinAllSpaces : .moveToActiveSpace
+        return [spaces, .fullScreenAuxiliary, .canJoinAllApplications]
+    }
+
+    static func displayIndex(frames: [NSRect], pointer: NSPoint?, configuredIndex: Int) -> Int? {
+        guard !frames.isEmpty else { return nil }
+        if let pointer {
+            if let exact = frames.firstIndex(where: { $0.contains(pointer) }) { return exact }
+            func distance(to frame: NSRect) -> CGFloat {
+                let x = max(frame.minX - pointer.x, 0, pointer.x - frame.maxX)
+                let y = max(frame.minY - pointer.y, 0, pointer.y - frame.maxY)
+                return x * x + y * y
+            }
+            return frames.indices.min { distance(to: frames[$0]) < distance(to: frames[$1]) }
+        }
+        return frames.indices.contains(configuredIndex) ? configuredIndex : 0
     }
 
     static func frame(in area: NSRect, widthPercent: Int, heightPercent: Int,

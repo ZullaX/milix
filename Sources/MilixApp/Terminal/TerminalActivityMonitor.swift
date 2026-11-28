@@ -6,15 +6,16 @@ final class TerminalActivityMonitor {
     private var tracker = ActiveProcessTracker()
     private var timer: Timer?
     private var lastPID: Int32?
-    private var lastOutput = ProcessInfo.processInfo.systemUptime
-    private var silenceReported = false
+    private var lastOutput: (time: TimeInterval?, position: TerminalOutputPosition?) = (nil, nil)
     private var generation = 0
     var tracksProcesses = false { didSet { if oldValue != tracksProcesses { lastPID = nil } } }
     var tracksCompletions = false
-    var silenceInterval: TimeInterval?
+    var silenceInterval: TimeInterval? {
+        didSet { if silenceInterval != oldValue { resetOutputTracking() } }
+    }
     var onProcess: ((String) -> Void)?
     var onCompletion: ((String) -> Void)?
-    var onSilence: ((TimeInterval) -> Void)?
+    var onSilence: ((TimeInterval, String?) -> Void)?
 
     init(engine: TerminalWidgetEngine) {
         self.engine = engine
@@ -27,7 +28,7 @@ final class TerminalActivityMonitor {
     func start() {
         stop()
         tracker = ActiveProcessTracker()
-        recordOutput()
+        resetOutputTracking()
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.sample() }
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
@@ -41,9 +42,18 @@ final class TerminalActivityMonitor {
         onProcess?("")
     }
 
-    func recordOutput() {
-        lastOutput = ProcessInfo.processInfo.systemUptime
-        silenceReported = false
+    private func resetOutputTracking() {
+        lastOutput = (nil, silenceInterval == nil ? nil : engine?.recentOutputPosition())
+    }
+
+    private func recordOutput() {
+        guard let interval = silenceInterval, let engine, engine.isRunning,
+              let position = engine.recentOutputPosition(), position != lastOutput.position else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let previous = lastOutput.time
+        lastOutput = (now, position)
+        guard let previous, now - previous >= interval, !tracksCompletions || engine.isBusy else { return }
+        onSilence?(now - previous, position.line)
     }
 
     private func recordSignal(_ signal: ShellSignalParser.Signal) {
@@ -55,11 +65,6 @@ final class TerminalActivityMonitor {
 
     private func sample() {
         guard engine?.isRunning == true else { return }
-        if let interval = silenceInterval, !silenceReported,
-           ProcessInfo.processInfo.systemUptime - lastOutput >= interval {
-            silenceReported = true
-            onSilence?(interval)
-        }
         guard tracksProcesses || tracksCompletions,
               let process = engine?.foregroundProcess else { return }
         if let finished = tracker.observe(foreground: process.foreground, shell: process.shell), tracksCompletions {

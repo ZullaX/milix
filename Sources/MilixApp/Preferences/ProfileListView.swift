@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import MilixCore
 
@@ -33,6 +34,8 @@ struct ProfileListView: View {
                     Button(action: requestDelete) { Image(systemName: "minus").accessibilityLabel(UIStrings.text("Delete profile")) }
                         .disabled(selected == nil || ids.count <= 1)
                     Menu {
+                        Button(UIStrings.text("Import Tilix Profiles…"), action: importProfiles)
+                        Divider()
                         Button(UIStrings.text("Duplicate"), action: duplicate)
                         Button(UIStrings.text("Rename…"), action: requestRename)
                         Button(UIStrings.text("Set as Default")) { if let selected { profiles.defaultProfileID = selected } }
@@ -78,6 +81,17 @@ struct ProfileListView: View {
         names = Dictionary(uniqueKeysWithValues: ids.map { ($0, profiles.profile(id: $0).name) })
         defaultID = profiles.defaultProfileID
         if selected.map({ !ids.contains($0) }) ?? true { selected = profiles.defaultProfileID }
+    }
+
+    private func importProfiles() {
+        guard let window = NSApp.keyWindow else { return }
+        let panel = NSOpenPanel()
+        let commands = addTilixImportCommandOption(to: panel)
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            do { selected = try profiles.importTilixProfiles(from: url, includeCommands: commands.state == .on).first?.id }
+            catch { self.error = error.localizedDescription }
+        }
     }
 
     private func add() {

@@ -7,14 +7,19 @@ final class TerminalChromeView: NSView {
 
     let titleField = NSTextField(labelWithString: UIStrings.text("Terminal"))
     let bellIndicator = NSImageView()
+    let pendingOutputIndicator = NSImageView()
+    let readOnlyIndicator = NSImageView()
+    let maximizeButton = NSButton()
     let synchronizeInputButton = NSButton()
+    let fixSizeButton = NSButton()
+    private let viewport: TerminalViewport
     let menuButton = NSButton()
     let closeButton = NSButton()
     let searchBar = SearchBarView(frame: NSRect(x: 0, y: 0, width: 800, height: 55))
     let relaunchButton = NSButton()
     let dragHeader = TerminalDragHeader()
     private let statusField = NSTextField(labelWithString: "")
-    private let statusBar = NSStackView()
+    private let statusBar = StatusBar()
     private let headerSeparator = NSBox()
     private let dim = Decoration()
     private let margin = Decoration()
@@ -82,7 +87,60 @@ final class TerminalChromeView: NSView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
+    private final class StatusBar: NSStackView {
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.windowBackgroundColor.setFill()
+            dirtyRect.fill()
+        }
+    }
+
+    private final class TerminalViewport: NSView {
+        private let terminal: NSView
+        private var fixedSize: NSSize?
+        var isFixed: Bool { fixedSize != nil }
+
+        init(terminal: NSView) {
+            self.terminal = terminal
+            super.init(frame: terminal.frame)
+            autoresizesSubviews = false
+            addSubview(terminal)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func toggleFixedSize() {
+            if isFixed {
+                fixedSize = nil
+            } else if !terminal.bounds.isEmpty {
+                fixedSize = terminal.frame.size
+            }
+            fitTerminal()
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            fitTerminal()
+        }
+
+        private func fitTerminal() {
+            let available = frame.size
+            guard available.width > 0, available.height > 0 else { return }
+            if let fixedSize {
+                let scale = min(available.width / fixedSize.width, available.height / fixedSize.height)
+                let logicalSize = NSSize(width: available.width / scale, height: available.height / scale)
+                setBoundsSize(logicalSize)
+                terminal.setFrameOrigin(NSPoint(x: (logicalSize.width - fixedSize.width) / 2,
+                                                y: (logicalSize.height - fixedSize.height) / 2))
+            } else {
+                setBoundsSize(available)
+                terminal.setFrameOrigin(.zero)
+                if terminal.frame.size != available { terminal.setFrameSize(available) }
+            }
+        }
+    }
+
     init(terminalView: NSView) {
+        viewport = TerminalViewport(terminal: terminalView)
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
 
         registerForDraggedTypes([TerminalDragHeader.terminalType])
@@ -96,17 +154,27 @@ final class TerminalChromeView: NSView {
         titleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         bellIndicator.image = NSImage(systemSymbolName: "bell.fill", accessibilityDescription: "Terminal bell")
         bellIndicator.isHidden = true
+        pendingOutputIndicator.image = NSImage(systemSymbolName: "text.append", accessibilityDescription: UIStrings.text("New output"))
+        pendingOutputIndicator.toolTip = UIStrings.text("New output")
+        pendingOutputIndicator.isHidden = true
+        readOnlyIndicator.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: UIStrings.text("Read Only"))
+        readOnlyIndicator.toolTip = UIStrings.text("Read Only")
+        readOnlyIndicator.isHidden = true
         menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "Terminal actions")
         closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close terminal")
+        fixSizeButton.setButtonType(.onOff)
+        fixSizeButton.target = self
+        fixSizeButton.action = #selector(toggleFixedGrid)
+        updateFixedGridButton()
         synchronizeInputButton.setButtonType(.onOff)
         synchronizeInputButton.isHidden = true
         synchronizeInputButton.imagePosition = .imageLeft
-        for button in [synchronizeInputButton, menuButton, closeButton] {
+        for button in [synchronizeInputButton, fixSizeButton, menuButton, maximizeButton, closeButton] {
             button.bezelStyle = .inline
             button.refusesFirstResponder = true
         }
 
-        [titleField, bellIndicator, synchronizeInputButton, menuButton, closeButton].forEach { dragHeader.addArrangedSubview($0) }
+        [titleField, bellIndicator, pendingOutputIndicator, readOnlyIndicator, synchronizeInputButton, fixSizeButton, menuButton, maximizeButton, closeButton].forEach { dragHeader.addArrangedSubview($0) }
         dragHeader.orientation = .horizontal
         dragHeader.distribution = .fill
         dragHeader.alignment = .centerY
@@ -118,7 +186,7 @@ final class TerminalChromeView: NSView {
         statusBar.orientation = .horizontal
         statusBar.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
         searchBar.isHidden = true
-        let top = NSStackView(views: [dragHeader, headerSeparator, statusBar, searchBar])
+        let top = NSStackView(views: [dragHeader, headerSeparator])
         top.orientation = .vertical
         top.alignment = .width
         top.spacing = 0
@@ -126,12 +194,12 @@ final class TerminalChromeView: NSView {
         dim.wantsLayer = true
         margin.wantsLayer = true
         margin.layer?.backgroundColor = NSColor.separatorColor.cgColor
-        for child in [top, terminalView, margin, badgeOverlay, dim] {
+        for child in [top, viewport, margin, badgeOverlay, dim, statusBar, searchBar] {
             child.translatesAutoresizingMaskIntoConstraints = false
             addSubview(child)
         }
 
-        let marginLeading = margin.leadingAnchor.constraint(equalTo: terminalView.leadingAnchor)
+        let marginLeading = margin.leadingAnchor.constraint(equalTo: viewport.leadingAnchor)
         marginPosition = marginLeading
         let separatorHeight = headerSeparator.heightAnchor.constraint(equalToConstant: 1)
         separatorHeight.priority = .defaultHigh
@@ -140,23 +208,29 @@ final class TerminalChromeView: NSView {
             top.leadingAnchor.constraint(equalTo: leadingAnchor),
             top.trailingAnchor.constraint(equalTo: trailingAnchor),
             dragHeader.widthAnchor.constraint(equalTo: top.widthAnchor),
-            terminalView.topAnchor.constraint(equalTo: top.bottomAnchor),
-            terminalView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            terminalView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            terminalView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            viewport.topAnchor.constraint(equalTo: top.bottomAnchor),
+            viewport.bottomAnchor.constraint(equalTo: bottomAnchor),
+            viewport.leadingAnchor.constraint(equalTo: leadingAnchor),
+            viewport.trailingAnchor.constraint(equalTo: trailingAnchor),
             separatorHeight,
             marginLeading,
-            margin.topAnchor.constraint(equalTo: terminalView.topAnchor),
-            margin.bottomAnchor.constraint(equalTo: terminalView.bottomAnchor),
+            margin.topAnchor.constraint(equalTo: viewport.topAnchor),
+            margin.bottomAnchor.constraint(equalTo: viewport.bottomAnchor),
             margin.widthAnchor.constraint(equalToConstant: 1),
-            badgeOverlay.topAnchor.constraint(equalTo: terminalView.topAnchor, constant: 8),
-            badgeOverlay.bottomAnchor.constraint(equalTo: terminalView.bottomAnchor, constant: -8),
-            badgeOverlay.leadingAnchor.constraint(equalTo: terminalView.leadingAnchor, constant: 12),
-            badgeOverlay.trailingAnchor.constraint(equalTo: terminalView.trailingAnchor, constant: -12),
-            dim.topAnchor.constraint(equalTo: terminalView.topAnchor),
-            dim.bottomAnchor.constraint(equalTo: terminalView.bottomAnchor),
-            dim.leadingAnchor.constraint(equalTo: terminalView.leadingAnchor),
-            dim.trailingAnchor.constraint(equalTo: terminalView.trailingAnchor)
+            badgeOverlay.topAnchor.constraint(equalTo: viewport.topAnchor, constant: 8),
+            badgeOverlay.bottomAnchor.constraint(equalTo: viewport.bottomAnchor, constant: -8),
+            badgeOverlay.leadingAnchor.constraint(equalTo: viewport.leadingAnchor, constant: 12),
+            badgeOverlay.trailingAnchor.constraint(equalTo: viewport.trailingAnchor, constant: -12),
+            dim.topAnchor.constraint(equalTo: viewport.topAnchor),
+            dim.bottomAnchor.constraint(equalTo: viewport.bottomAnchor),
+            dim.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
+            dim.trailingAnchor.constraint(equalTo: viewport.trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: viewport.bottomAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: viewport.trailingAnchor),
+            searchBar.topAnchor.constraint(equalTo: viewport.topAnchor),
+            searchBar.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
+            searchBar.trailingAnchor.constraint(equalTo: viewport.trailingAnchor)
         ])
         addSubview(dropMarker)
         setStatus(nil)
@@ -214,6 +288,23 @@ final class TerminalChromeView: NSView {
 
     override func mouseEntered(with event: NSEvent) { onPointerEnter?() }
 
+    var isGridFixed: Bool { viewport.isFixed }
+
+    @objc func toggleFixedGrid() {
+        layoutSubtreeIfNeeded()
+        viewport.toggleFixedSize()
+        updateFixedGridButton()
+    }
+
+    private func updateFixedGridButton() {
+        let fixed = viewport.isFixed
+        let label = UIStrings.text(fixed ? "Unlock terminal grid" : "Fix terminal grid")
+        fixSizeButton.image = NSImage(systemSymbolName: fixed ? "lock.fill" : "lock.open", accessibilityDescription: label)
+        fixSizeButton.toolTip = label
+        fixSizeButton.setAccessibilityLabel(label)
+        fixSizeButton.state = fixed ? .on : .off
+    }
+
     func setSynchronization(visible: Bool, participating: Bool) {
         let button = synchronizeInputButton
         button.isHidden = !visible
@@ -225,6 +316,14 @@ final class TerminalChromeView: NSView {
             : "Enable input synchronization for this terminal")
         button.toolTip = label
         button.setAccessibilityLabel(label)
+    }
+
+    func setMaximized(_ maximized: Bool, canMaximize: Bool) {
+        let label = UIStrings.text(maximized ? "Restore Terminal" : "Maximize Terminal")
+        let symbol = maximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+        maximizeButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        maximizeButton.toolTip = label
+        maximizeButton.isEnabled = canMaximize
     }
 
     func setHeader(visible: Bool, small: Bool) {

@@ -19,6 +19,12 @@ fi
 
 scratch=${TILIX_SWIFT_SCRATCH_PATH:-"$project/.build"}
 build_args=(-c release --scratch-path "$scratch")
+if [[ -n "${MILIX_BUILD_ARCH:-}" ]]; then
+    case "$MILIX_BUILD_ARCH" in
+        arm64|x86_64) build_args+=(--triple "$MILIX_BUILD_ARCH-apple-macosx13.0") ;;
+        *) echo "MILIX_BUILD_ARCH must be arm64 or x86_64" >&2; exit 1 ;;
+    esac
+fi
 build_system=${TILIX_SWIFT_BUILD_SYSTEM:-}
 if [[ -z "$build_system" ]] && ! xcrun metal --version >/dev/null 2>&1; then
     if swift build "${build_args[@]}" --build-system native --show-bin-path >/dev/null 2>&1; then
@@ -42,7 +48,9 @@ for module in Milix_Milix Milix_MilixCore SwiftTerm_SwiftTerm; do
     ditto "$bin/$module.bundle" "$app/Contents/Resources/$module.bundle"
 done
 cp Resources/AppIcon.icns Resources/AppIcon.LICENSE LICENSE "$app/Contents/Resources/"
-cp "$scratch/checkouts/SwiftTerm/LICENSE" "$app/Contents/Resources/SwiftTerm.LICENSE"
+cp "Vendor/SwiftTerm/LICENSE" "$app/Contents/Resources/SwiftTerm.LICENSE"
+cp "Vendor/SwiftTerm/Sources/CPcre2/LICENSE" "$app/Contents/Resources/PCRE2.LICENSE"
+cp "Vendor/SwiftTerm/UNICODE-LICENSE" "$app/Contents/Resources/Unicode.LICENSE"
 
 version=$(sed -nE 's/.*applicationVersion = "([0-9]+\.[0-9]+\.[0-9]+)-macOS\.([0-9]+)".*/\1 \2/p' Sources/MilixCore/Constants/Constants.swift)
 read -r short_version build_version <<< "$version"

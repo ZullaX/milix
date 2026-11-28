@@ -15,7 +15,7 @@ extension TerminalState: Codable {
         }
         self.init(
             uuid: try values.decodeIfPresent(String.self, forKey: .uuid),
-            profileID: try values.decode(String.self, forKey: .profileID),
+            profileID: ProfileStore.portableProfileID(try values.decode(String.self, forKey: .profileID)),
             directory: try values.decode(String.self, forKey: .directory),
             width: try values.decodeIfPresent(Int.self, forKey: .width),
             height: try values.decodeIfPresent(Int.self, forKey: .height),
@@ -31,7 +31,7 @@ extension TerminalState: Codable {
     package func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode("Terminal", forKey: .type)
-        try values.encode(profileID, forKey: .profileID)
+        try values.encode(ProfileStore.portableProfileID(profileID), forKey: .profileID)
         try values.encode(directory, forKey: .directory)
         try values.encodeIfPresent(uuid, forKey: .uuid)
         try values.encodeIfPresent(width, forKey: .width)

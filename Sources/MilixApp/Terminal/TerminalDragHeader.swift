@@ -4,6 +4,7 @@ final class TerminalDragHeader: NSStackView, NSDraggingSource {
     static let terminalType = NSPasteboard.PasteboardType("com.gexperts.tilix.terminal-uuid")
     weak var terminal: TerminalViewController?
     var onRename: (() -> Void)?
+    var onMiddleClick: (() -> Void)?
     private var start: NSPoint?
     private var cancelMonitor: Any?
     private var canceled = false
@@ -22,6 +23,11 @@ final class TerminalDragHeader: NSStackView, NSDraggingSource {
         else { start = event.locationInWindow }
     }
     override func mouseUp(with event: NSEvent) { start = nil }
+
+    override func otherMouseDown(with event: NSEvent) {
+        if event.buttonNumber == 2 { onMiddleClick?() }
+        else { super.otherMouseDown(with: event) }
+    }
 
     override func mouseDragged(with event: NSEvent) {
         guard let start, let terminal else { return }

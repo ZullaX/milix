@@ -25,5 +25,10 @@ package struct SessionFileService {
         settings.recentSessionFiles = Array(([path] + paths).prefix(recentLimit))
     }
 
+    package func forget(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        settings.recentSessionFiles = recentFiles.filter { $0.standardizedFileURL.path != path }.map(\.path)
+    }
+
     package func clearRecent() { settings.recentSessionFiles = [] }
 }

@@ -3,7 +3,7 @@
   <h1>Milix</h1>
   <p><strong>Терминал для macOS с разбиением на панели</strong></p>
   <p>Вкладки, сеансы, синхронный ввод и профили в одном окне.</p>
-  <p><strong><a href="https://github.com/ZullaX/milix/releases/download/v0.1.0/Milix-arm64.dmg">Скачать для Apple Silicon</a></strong> · <a href="https://github.com/ZullaX/milix/releases">Релизы</a></p>
+  <p><strong><a href="https://github.com/ZullaX/milix/releases/latest/download/Milix-arm64.dmg">Скачать для Apple Silicon</a></strong> · <a href="https://github.com/ZullaX/milix/releases/latest/download/Milix-x86_64.dmg">Скачать для Intel</a> · <a href="https://github.com/ZullaX/milix/releases">Релизы</a></p>
   <p><a href="#установка">Установка</a> · <a href="#возможности">Возможности</a> · <a href="#разработка">Разработка</a></p>
 </div>
 
@@ -11,7 +11,7 @@ Milix — независимый аналог [Tilix для Linux](https://githu
 
 ## Установка
 
-Milix рассчитан на **macOS 13 и новее**. Первый предварительный релиз включает [готовый DMG для Apple Silicon](https://github.com/ZullaX/milix/releases/tag/v0.1.0). Откройте образ, перетащите Milix в папку **Программы** и запустите установленную копию. Если образ ещё открыт, Milix предложит извлечь его и переместить установщик в Корзину.
+Milix рассчитан на **macOS 13 и новее**. В [последнем релизе](https://github.com/ZullaX/milix/releases/latest) доступны отдельные DMG для Apple Silicon и Intel. Откройте образ, перетащите Milix в папку **Программы** и запустите установленную копию. Если образ ещё открыт, Milix предложит извлечь его и переместить установщик в Корзину.
 
 Сборка подписана локально и не нотариализирована Apple. Gatekeeper может запросить дополнительное подтверждение или заблокировать запуск на управляемом Mac. [Как macOS проверяет приложения](https://support.apple.com/en-us/102445)
 
@@ -49,7 +49,7 @@ swift test
 TILIX_RUN_APPKIT_SMOKE=1 TILIX_TEST_DISPLAY=builtin swift test
 ```
 
-Если Xcode сообщает об отсутствии Metal Toolchain, установите компонент командой `xcodebuild -downloadComponent MetalToolchain`. Скрипты сборки могут выбрать SwiftPM native автоматически, если установленная версия SwiftPM его поддерживает. Исходники Tilix служат справочником для аудита и не нужны для сборки Milix.
+Если Xcode сообщает об отсутствии Metal Toolchain, установите компонент командой `xcodebuild -downloadComponent MetalToolchain`. Скрипты сборки могут выбрать SwiftPM native автоматически, если установленная версия SwiftPM его поддерживает.
 
 [Документация проекта](doc/README.md) включает карту архитектуры, сценарии отладки и проверку релиза.
 

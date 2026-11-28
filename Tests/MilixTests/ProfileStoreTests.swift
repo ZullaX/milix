@@ -27,7 +27,8 @@ final class ProfileStoreTests: XCTestCase {
     func testFirstRunCreatesDefaultProfile() {
         let store = ProfileStore()
         let ids = store.allProfileIDs()
-        XCTAssertEqual(ids.count, 1, "First run should create exactly one profile")
+        XCTAssertEqual(ids, ["2b7c4080-0ddd-46c5-8f23-563fd3ba789d"])
+        XCTAssertEqual(store.resolveProfileID("2b7c4080-0ddd-46c5-8f23-563fd789d"), ids.first)
         XCTAssertEqual(store.defaultProfileID, ids[0], "Default should point to the created profile")
 
         // Verify the profile file exists on disk
@@ -39,6 +40,221 @@ final class ProfileStoreTests: XCTestCase {
         let indexPath = Paths.profilesDir.appendingPathComponent("index.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: indexPath.path),
                       "Index file should exist on disk")
+    }
+
+    func testTilixDefaultProfileResolvesToExistingLegacyProfile() throws {
+        let legacyID = "2b7c4080-0ddd-46c5-8f23-563fd789d"
+        let tilixID = "2b7c4080-0ddd-46c5-8f23-563fd3ba789d"
+        let directory = Paths.profilesDir
+        try Data("""
+        {"list":["\(legacyID)"],"default":"\(legacyID)"}
+        """.utf8).write(to: directory.appendingPathComponent("index.json"))
+        var profile = Profile.defaultProfile()
+        profile.id = legacyID
+        profile.name = "My existing profile"
+        try JSONEncoder().encode(profile).write(to: directory.appendingPathComponent("\(legacyID).json"))
+
+        let store = ProfileStore()
+        let otherProfile = store.createProfile(name: "Other")
+        store.defaultProfileID = otherProfile.id
+        let resolved = try XCTUnwrap(store.resolveProfileID(tilixID))
+        XCTAssertEqual(resolved, legacyID)
+        XCTAssertEqual(store.profile(id: resolved).name, profile.name)
+        XCTAssertEqual(store.defaultProfileID, otherProfile.id)
+    }
+
+    func testImportTilixDumpKeepsExistingProfilesAndDoesNotImportCommands() throws {
+        let store = ProfileStore()
+        let existingID = store.defaultProfileID
+        let newID = "09f37031-a750-4bfc-a40b-383f852d6d2d"
+        let dump = tempBase.appendingPathComponent("profiles.dconf")
+        try """
+        [/]
+        theme-variant='dark'
+        [profiles]
+        default='\(newID)'
+        [profiles/\(existingID)]
+        visible-name="Linux 'Default'"
+        foreground-color='rgb(2, 16, 255)'
+        background-color='#abc'
+        cursor-background-color='rgba(100%, 20%, 0%, 0.5)'
+        bold-color='GREEN'
+        badge-color='Light Slate Gray'
+        palette=['#2e2e34343636', '#cc0000', '#fff800000', 'gray42', 'RebeccaPurple']
+        cursor-shape='ibeam'
+        use-custom-command=true
+        custom-command='echo unexpected'
+        triggers=['^ready$,ExecuteCommand,echo unexpected', '^ready$,UpdateTitle,Ready', '^ready$,SendText,ignored', '^ready$,UpdateBadge,OK']
+        custom-hyperlinks=['https?://example.org,open $0,true']
+        [profiles/\(newID)]
+        visible-name='Build'
+        default-size-columns=120
+        cell-width-scale=1.25
+        automatic-switch=['host:/opt/pkg', 'other:/opt/sub']
+        """.write(to: dump, atomically: true, encoding: .utf8)
+
+        let imported = try store.importTilixProfiles(from: dump)
+        XCTAssertEqual(imported.count, 2)
+        XCTAssertNotEqual(imported[0].id, existingID)
+        XCTAssertEqual(imported[0].name, "Linux 'Default'")
+        XCTAssertEqual(imported[0].foregroundColor, "#0210ff")
+        XCTAssertEqual(imported[0].backgroundColor, "#aabbcc")
+        XCTAssertEqual(imported[0].cursorBackgroundColor, "#ff330080")
+        XCTAssertEqual(imported[0].boldColor, "#008000")
+        XCTAssertEqual(imported[0].badgeColor, "#778899")
+        XCTAssertEqual(imported[0].palette, ["#2e3436", "#cc0000", "#ff8000", "#6b6b6b", "#663399"])
+        XCTAssertEqual(imported[0].cursorShape, .ibeam)
+        XCTAssertFalse(imported[0].useCustomCommand)
+        XCTAssertEqual(imported[0].triggers, ["^ready$,UpdateTitle,Ready", "^ready$,UpdateBadge,OK"])
+        XCTAssertEqual(imported[0].customHyperlinks, ["https?://example.org,open $0,true"])
+        XCTAssertEqual(imported[1].id, newID)
+        XCTAssertEqual(imported[1].defaultSizeColumns, 120)
+        XCTAssertEqual(imported[1].cellWidthScale, 1.25)
+        XCTAssertEqual(imported[1].automaticSwitch, ["host:/opt/pkg", "other:/opt/sub"])
+        XCTAssertEqual(store.defaultProfileID, existingID)
+        let reloaded = ProfileStore()
+        XCTAssertEqual(reloaded.profile(id: newID), imported[1])
+        XCTAssertEqual(reloaded.profile(id: existingID).name, "Default")
+
+        let withCommands = try TilixConfigurationImport.decode(String(contentsOf: dump, encoding: .utf8),
+                                                                includeCommands: true)
+        XCTAssertTrue(withCommands[0].useCustomCommand)
+        XCTAssertEqual(withCommands[0].customCommand, "echo unexpected")
+        XCTAssertEqual(withCommands[0].triggers, [
+            "^ready$,ExecuteCommand,echo unexpected", "^ready$,UpdateTitle,Ready",
+            "^ready$,SendText,ignored", "^ready$,UpdateBadge,OK"
+        ])
+
+        try "[profiles/\(newID)]\nvisible-name='unclosed\n".write(to: dump, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try store.importTilixProfiles(from: dump))
+        XCTAssertEqual(store.allProfileIDs().count, 3)
+    }
+
+    func testImportTilixDumpRestoresSchemaValuesForListedProfilesWithoutSections() throws {
+        let defaultTilix = "2b7c4080-0ddd-46c5-8f23-563fd3ba789d"
+        let custom = "09f37031-a750-4bfc-a40b-383f852d6d2d"
+        let profiles = try TilixConfigurationImport.decode("""
+        [/]
+        list=['\(defaultTilix)', '\(custom)']
+        [\(custom)]
+        visible-name='Custom'
+        """)
+        XCTAssertEqual(profiles.map(\.id), [defaultTilix, custom])
+        XCTAssertEqual(profiles.map(\.name), ["Default", "Custom"])
+        XCTAssertEqual(profiles.map(\.cursorBlinkMode), [.system, .system])
+        XCTAssertEqual(profiles.map { $0.palette.first }, ["#2e3436", "#2e3436"])
+        XCTAssertEqual(profiles.map(\.defaultSizeColumns), [80, 80])
+    }
+
+    func testImportTilixGlobalSettingsAppliesOnlyRootOverridesAndValidatesBeforeWriting() throws {
+        let suite = "Milix.Tests.ImportGlobals." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.sidebarOnRight = true
+        settings.useTabs = false
+        settings.backgroundImage = "/existing.png"
+        try FileManager.default.createDirectory(at: tempBase, withIntermediateDirectories: true)
+        let dump = tempBase.appendingPathComponent("settings.dconf")
+        try """
+        [/]
+        use-tabs=true
+        window-style='borderless'
+        menu-accelerator-enabled=false
+        paste-strip-first-char=true
+        advanced-paste-space-count=8
+        quake-height-percent=int32 55
+        quake-keep-on-top=false
+        quake-window-position='bottom'
+        background-image='/nonexistent/Milix/tilix-background.png'
+        background-image-mode='tile'
+        background-image-scale='nearest'
+        theme-variant='dark'
+        tab-position='bottom'
+        new-instance-mode='new-session'
+        search-default-match-entire-word=true
+        app-title='Tilix: ${sessionName}'
+        custom-hyperlinks=['ID-[0-9]+,open $0,false']
+        encodings=['UTF-8', 'KOI8-R', 'IBM864']
+        recent-session-files=['/tmp/Second Session.tilix', '/tmp/First.tilix']
+        triggers=['^done$,SendNotification,Done', '^done$,RunProcess,ignored', '^done$,InsertPassword,ignored']
+        triggers-lines=int32 40
+        trigger-unlimit-lines=true
+        [profiles]
+        sidebar-on-right=false
+        """.write(to: dump, atomically: true, encoding: .utf8)
+        try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings)
+        XCTAssertTrue(settings.useTabs)
+        XCTAssertTrue(settings.sidebarOnRight)
+        XCTAssertEqual(settings.themeVariant, .dark)
+        XCTAssertEqual(settings.tabPosition, .bottom)
+        XCTAssertEqual(settings.newInstanceMode, .newSession)
+        XCTAssertTrue(settings.searchDefaultMatchEntireWord)
+        XCTAssertEqual(settings.appTitle, "Tilix: ${sessionName}")
+        XCTAssertEqual(settings.windowStyle, .borderless)
+        XCTAssertFalse(settings.menuAcceleratorEnabled)
+        XCTAssertTrue(settings.pasteStripFirstChar)
+        XCTAssertEqual(settings.advancedPasteSpaceCount, 8)
+        XCTAssertEqual(settings.quakeHeightPercent, 55)
+        XCTAssertFalse(settings.quakeKeepOnTop)
+        XCTAssertEqual(settings.quakeWindowPosition, .bottom)
+        XCTAssertEqual(settings.backgroundImage, "/existing.png")
+        XCTAssertEqual(settings.backgroundImageMode, .tile)
+        XCTAssertEqual(settings.backgroundImageScale, .nearest)
+        XCTAssertEqual(settings.customHyperlinks, ["ID-[0-9]+,open $0,false"])
+        XCTAssertEqual(settings.encodings, ["UTF-8", "KOI8-R", "IBM864"])
+        XCTAssertEqual(settings.recentSessionFiles, ["/tmp/Second Session.tilix", "/tmp/First.tilix"])
+        XCTAssertEqual(settings.triggersLines, 40)
+        XCTAssertTrue(settings.triggerUnlimitLines)
+        XCTAssertEqual(settings.triggers, ["^done$,SendNotification,Done"])
+
+        try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings, includeCommands: true)
+        XCTAssertEqual(settings.triggers, [
+            "^done$,SendNotification,Done", "^done$,RunProcess,ignored", "^done$,InsertPassword,ignored"
+        ])
+
+        try "[/]\ncustom-hyperlinks=@as []\n".write(to: dump, atomically: true, encoding: .utf8)
+        try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings)
+        XCTAssertTrue(settings.customHyperlinks.isEmpty)
+        XCTAssertEqual(settings.encodings, ["UTF-8", "KOI8-R", "IBM864"])
+        XCTAssertEqual(settings.triggersLines, 40)
+
+        try "[/]\nuse-tabs=false\ntheme-variant='unknown'\n".write(to: dump, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings))
+        XCTAssertTrue(settings.useTabs)
+        XCTAssertEqual(settings.themeVariant, .dark)
+
+        try "[/]\nuse-tabs=false\nquake-height-percent=101\n".write(to: dump, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings))
+        XCTAssertTrue(settings.useTabs)
+        XCTAssertEqual(settings.quakeHeightPercent, 55)
+
+        let image = tempBase.appendingPathComponent("background file.png")
+        try Data().write(to: image)
+        try "[/]\nbackground-image='\(image.path)'\n".write(to: dump, atomically: true, encoding: .utf8)
+        try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings)
+        XCTAssertEqual(settings.backgroundImage, image.path)
+
+        try "[/]\nbackground-image=''\n".write(to: dump, atomically: true, encoding: .utf8)
+        try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings)
+        XCTAssertTrue(settings.backgroundImage.isEmpty)
+
+        try #"""
+        [/]
+        app-title='Caf\u00E9 \U0001F680\a\b\f\v'
+        recent-session-files=['/tmp/\u00e9.tilix', '/tmp/space\ name.tilix']
+        """#.write(to: dump, atomically: true, encoding: .utf8)
+        try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings)
+        XCTAssertEqual(settings.appTitle, "Café 🚀\u{7}\u{8}\u{C}\u{B}")
+        XCTAssertEqual(settings.recentSessionFiles, ["/tmp/é.tilix", "/tmp/space name.tilix"])
+
+        try #"""
+        [/]
+        use-tabs=false
+        app-title='\uD800'
+        """#.write(to: dump, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try TilixConfigurationImport.applyGlobalSettings(from: dump, to: settings))
+        XCTAssertTrue(settings.useTabs)
     }
 
     func testDefaultProfileHasCorrectName() {

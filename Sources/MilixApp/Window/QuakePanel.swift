@@ -5,7 +5,7 @@ final class QuakePanel: NSPanel {
     override var canBecomeMain: Bool { true }
 
     init(frame: NSRect) {
-        super.init(contentRect: frame, styleMask: [.borderless, .resizable],
+        super.init(contentRect: frame, styleMask: [.borderless, .resizable, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         isFloatingPanel = true
         hidesOnDeactivate = false

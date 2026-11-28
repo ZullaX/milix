@@ -3,7 +3,11 @@ import AppKit
 struct SessionListItem: Equatable {
     let uuid: String
     let name: String
-    let hasNotification: Bool
+    let notifications: [String]
+    let hasNewOutput: Bool
+
+    var notificationLabel: String { notifications.isEmpty ? "" : " (\(notifications.count))" }
+    var notificationDetails: String { notifications.joined(separator: "\n\n") }
 }
 
 final class SessionTabBarView: NSView {
@@ -21,7 +25,7 @@ final class SessionTabBarView: NSView {
             bounds.fill()
         }
     }
-    var prepareDrag: ((String) -> Void)?
+    var prepareDrag: ((String) -> LiveSessionDragWindow?)?
     var stripAtPoint: ((NSPoint) -> SessionTabBarView?)?
     var onSelect: ((String) -> Void)?
     var onClose: ((String) -> Void)?
@@ -45,7 +49,7 @@ final class SessionTabBarView: NSView {
         weak var bar: SessionTabBarView?
         var uuid = ""
         private var origin: NSPoint?
-        private var preview: SessionDragPreview?
+        private var preview: LiveSessionDragWindow?
         private var dragging = false
         private var escapeMonitor: Any?
         private weak var destination: SessionTabBarView?
@@ -76,10 +80,7 @@ final class SessionTabBarView: NSView {
                     finishTracking()
                     return nil
                 }
-                bar.prepareDrag?(uuid)
-                if let content = window.contentView {
-                    preview = SessionDragPreview(content: content, title: title)
-                }
+                preview = bar.prepareDrag?(uuid)
                 bar.markDragging(uuid)
             }
             updateTracking(at: window.convertPoint(toScreen: event.locationInWindow))
@@ -233,11 +234,17 @@ final class SessionTabBarView: NSView {
         }
         for (index, entry) in entries.enumerated() {
             let button = byUUID[entry.uuid] ?? makeTab(entry.uuid)
-            button.title = entry.hasNotification ? "• " + entry.name : entry.name
+            button.title = entry.name + entry.notificationLabel
+            button.image = entry.hasNewOutput
+                ? NSImage(systemSymbolName: "list.bullet", accessibilityDescription: UIStrings.text("New output"))
+                : nil
+            button.imagePosition = .imageTrailing
             button.tag = index
             button.alphaValue = entry.uuid == draggingUUID ? 0.35 : 1
             button.state = entry.uuid == selected ? .on : .off
-            button.toolTip = entry.name
+            button.toolTip = ([entry.name]
+                + (entry.hasNewOutput ? [UIStrings.text("New output")] : [])
+                + (entry.notifications.isEmpty ? [] : [entry.notificationDetails])).joined(separator: "\n")
             if orderChanged { stack.addArrangedSubview(button) }
         }
         needsLayout = true

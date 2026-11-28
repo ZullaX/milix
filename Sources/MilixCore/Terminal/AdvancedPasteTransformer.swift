@@ -14,6 +14,18 @@ package struct AdvancedPasteTransformer {
         self.stripTrailingWhitespace = stripTrailingWhitespace
     }
 
+    package static func plainText(_ input: String, stripPromptMarker: Bool,
+                                  stripTrailingWhitespace: Bool) -> String {
+        var text = input[...]
+        if stripTrailingWhitespace {
+            while let last = text.last, last.isWhitespace { text = text.dropLast() }
+        }
+        if stripPromptMarker, text.first == "#" || text.first == "$" {
+            text = text.dropFirst()
+        }
+        return String(text)
+    }
+
     package func transform(_ input: String) -> String {
         var result = ""
         var line = ""

@@ -7,19 +7,22 @@ enum WindowTitleController {
         return TitleFormatter.expand(template, values: terminalValues(session))
     }
 
-    static func windowTitle(_ session: SessionController?, settings: AppSettings) -> String {
+    static func windowTitle(_ session: SessionController?, settings: AppSettings, template: String? = nil,
+                            sessionIndex: Int? = nil, sessionCount: Int = 0) -> String {
         guard let session else { return "Milix" }
         var values = terminalValues(session)
         values["sessionName"] = sessionName(session, settings: settings)
-        return TitleFormatter.expand(settings.appTitle, values: values)
+        values["sessionNumber"] = String((sessionIndex ?? 0) + 1)
+        values["sessionCount"] = String(sessionCount)
+        return TitleFormatter.expand(template ?? settings.appTitle, values: values)
     }
 
     private static func terminalValues(_ session: SessionController) -> [String: String] {
         let terminal = session.activeTerminal
-        let location = terminal?.reportedLocation
-        return ["appName": "Milix", "title": terminal?.terminalTitle ?? "Terminal",
-                "directory": location?.directory ?? "",
-                "hostname": location?.hostname ?? LocalHost.name,
-                "username": location?.username ?? NSUserName()]
+        var values = terminal?.titleVariables ?? ["appName": "Milix", "title": "Terminal"]
+        values["terminalCount"] = String(session.terminalUUIDs().count)
+        values["terminalNumber"] = String(terminal?.terminalID ?? 0)
+        values["activeTerminalTitle"] = terminal?.terminalTitle ?? "Terminal"
+        return values
     }
 }

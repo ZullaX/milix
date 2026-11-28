@@ -4,13 +4,6 @@ package enum DragQuadrant {
     case top, right, bottom, left
 }
 
-package enum SyncInputEvent {
-    case raw(Data)
-    case paste(String)
-    case reset(clear: Bool)
-    case terminalNumber
-}
-
 package struct TerminalState: Equatable {
     package var uuid: String?
     package var profileID: String

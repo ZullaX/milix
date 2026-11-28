@@ -9,13 +9,14 @@ let package = Package(
         .executable(name: "Milix", targets: ["Milix"])
     ],
     dependencies: [
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.19.0")
+        .package(path: "Vendor/SwiftTerm")
     ],
     targets: [
         .target(
             name: "MilixCore",
+            dependencies: [.product(name: "TerminalPatterns", package: "SwiftTerm")],
             path: "Sources/MilixCore",
-            resources: [.copy("Resources/schemes")]
+            resources: [.copy("Resources/schemes"), .copy("Resources/x11-colors")]
         ),
         .executableTarget(
             name: "Milix",

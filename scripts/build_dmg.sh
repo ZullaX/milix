@@ -4,7 +4,7 @@ set -euo pipefail
 project=$(cd "$(dirname "$0")/.." && pwd)
 cd "$project"
 
-output=${1:-"$project/dist/Milix-$(uname -m).dmg"}
+output=${1:-"$project/dist/Milix-${MILIX_BUILD_ARCH:-$(uname -m)}.dmg"}
 if [[ "$output" != /* ]]; then output="$project/$output"; fi
 if [[ "$output" != *.dmg || -e "$output" || -L "$output" ]]; then
     echo "Choose a new .dmg output path: $output" >&2

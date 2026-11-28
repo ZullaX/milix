@@ -60,22 +60,18 @@ enum Paths {
 
     // MARK: Bundled resources
 
-    /// Path to bundled schemes from Bundle.module.resourceURL.
-    /// Falls back to an empty (invalid) URL if resource bundle is not found.
-    static var bundledSchemes: URL {
+    static var coreResources: Bundle {
         #if SWIFT_PACKAGE
         let packaged = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent("Milix_MilixCore.bundle")) }
-        guard let resourceURL = (packaged ?? .module).resourceURL else {
-            return URL(fileURLWithPath: "", isDirectory: false)
-        }
-        return resourceURL.appendingPathComponent("schemes", isDirectory: true)
+        return packaged ?? .module
         #else
-        // In Xcode target
-        guard let resourceURL = Bundle.main.resourceURL else {
-            return URL(fileURLWithPath: "", isDirectory: false)
-        }
-        return resourceURL.appendingPathComponent("schemes", isDirectory: true)
+        return .main
         #endif
+    }
+
+    static var bundledSchemes: URL {
+        coreResources.resourceURL?.appendingPathComponent("schemes", isDirectory: true)
+            ?? URL(fileURLWithPath: "", isDirectory: false)
     }
 
     // MARK: Internal helpers

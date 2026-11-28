@@ -87,7 +87,7 @@ struct ProfileEditorView: View {
         number("Column guide", \.drawMargin, 0...511)
         number("Initial columns", \.defaultSizeColumns, 16...511)
         number("Initial rows", \.defaultSizeRows, 4...511)
-        TextField(UIStrings.text("Terminal title template"), text: binding(\.terminalTitle))
+        TitleTemplateField(label: "Terminal title template", text: binding(\.terminalTitle), scope: .terminal)
         ShortcutRecorderRow(label: UIStrings.text("Select this profile"), value: binding(\.shortcut))
     }
 
@@ -153,7 +153,7 @@ struct ProfileEditorView: View {
     }
 
     @ViewBuilder private var badge: some View {
-        TextField(UIStrings.text("Badge text"), text: binding(\.badgeText))
+        TitleTemplateField(label: "Badge text", text: binding(\.badgeText), scope: .terminal)
         Toggle(UIStrings.text("Custom badge color"), isOn: binding(\.badgeColorSet))
         color("Badge color", \.badgeColor)
         preferencePicker("Badge position", binding(\.badgePosition))

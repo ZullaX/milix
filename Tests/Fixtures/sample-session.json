@@ -14,7 +14,7 @@
     "child1": {
       "type": "Terminal",
       "uuid": "c1fd7fb0-2e12-443f-9d78-ab50c7f637df",
-      "profile": "2b7c4080-0ddd-46c5-8f23-563fd789d",
+      "profile": "2b7c4080-0ddd-46c5-8f23-563fd3ba789d",
       "directory": "/tmp",
       "width": 744,
       "height": 800,
@@ -24,7 +24,7 @@
     "child2": {
       "type": "Terminal",
       "uuid": "ab343992-1352-4c7f-becc-98c7264181de",
-      "profile": "2b7c4080-0ddd-46c5-8f23-563fd789d",
+      "profile": "2b7c4080-0ddd-46c5-8f23-563fd3ba789d",
       "directory": "/tmp",
       "width": 456,
       "height": 800,

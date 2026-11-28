@@ -24,13 +24,19 @@ struct DefaultTerminalFactory: TerminalFactory {
     }
 }
 
+enum TerminalNotificationKind: String {
+    case application
+    case completed
+    case silence
+}
+
 protocol SessionDelegate: AnyObject {
     func sessionRequestClose(_ session: SessionController)
     func sessionDidChangeOpacity(_ session: SessionController)
     func sessionDidRenderOutput(_ session: SessionController)
     func sessionDidChangeState(_ session: SessionController)
     func sessionDidReceiveNotification(_ session: SessionController, terminal: TerminalViewController,
-                                       title: String, body: String, silence: Bool)
+                                       title: String, body: String, kind: TerminalNotificationKind)
     func sessionRequestDetach(_ session: SessionController)
 }
 
@@ -38,7 +44,7 @@ extension SessionDelegate {
     func sessionDidChangeOpacity(_ session: SessionController) {}
     func sessionDidRenderOutput(_ session: SessionController) {}
     func sessionDidReceiveNotification(_ session: SessionController, terminal: TerminalViewController,
-                                       title: String, body: String, silence: Bool) {}
+                                       title: String, body: String, kind: TerminalNotificationKind) {}
     func sessionRequestDetach(_ session: SessionController) {} // M10
 }
 
@@ -84,13 +90,13 @@ final class SessionController: NSViewController, TerminalDelegate {
         observe()
     }
 
-    init(from document: SessionDocument, factory: TerminalFactory, settings: AppSettings) throws {
+    init(from document: SessionDocument, initialSize: NSSize, factory: TerminalFactory, settings: AppSettings) throws {
         self.factory = factory
         self.settings = settings
         self.uuid = document.uuid
         self.name = document.name
         self.synchronizeInput = document.synchronizeInput
-        self.initialSize = NSSize(width: max(1, document.width), height: max(1, document.height))
+        self.initialSize = initialSize
         super.init(nibName: nil, bundle: nil)
         let ids = document.root.terminalUUIDs
         guard ids.count == Set(ids).count, Set(ids) == Set(document.terminals.keys) else {
@@ -186,11 +192,11 @@ final class SessionController: NSViewController, TerminalDelegate {
         delegate?.sessionDidChangeState(self)
     }
 
-    func addAuto(relativeTo refUUID: String) {
+    func addAuto(relativeTo refUUID: String, state: TerminalState? = nil) {
         _ = view
         layoutView.layoutSubtreeIfNeeded()
         let rect = layoutView.paneFrames[refUUID] ?? layoutView.bounds
-        addTerminal(relativeTo: refUUID, orientation: rect.width > rect.height ? .horizontal : .vertical, side: .after)
+        addTerminal(relativeTo: refUUID, orientation: rect.width > rect.height ? .horizontal : .vertical, side: .after, state: state)
     }
 
     @discardableResult
@@ -453,17 +459,25 @@ final class SessionController: NSViewController, TerminalDelegate {
         delegate?.sessionDidRenderOutput(self)
     }
 
+    func terminalDidChangeSearchVisibility(_ terminal: TerminalViewController) {
+        if terminal.uuid == focusedUUID { delegate?.sessionDidChangeState(self) }
+    }
+
     func terminalDidChangeTitle(_ terminal: TerminalViewController) {
         if terminal.uuid == focusedUUID { delegate?.sessionDidChangeState(self) }
     }
 
-    func terminalNotifyProcessComplete(_ terminal: TerminalViewController, summary: String, body: String) {
-        delegate?.sessionDidReceiveNotification(self, terminal: terminal, title: summary, body: body, silence: false)
+    func terminalNotifyApplication(_ terminal: TerminalViewController, summary: String, body: String) {
+        delegate?.sessionDidReceiveNotification(self, terminal: terminal, title: summary, body: body, kind: .application)
     }
 
-    func terminalNotifySilence(_ terminal: TerminalViewController, seconds: TimeInterval) {
-        delegate?.sessionDidReceiveNotification(self, terminal: terminal, title: UIStrings.text("Terminal is quiet"),
-                                                body: UIStrings.silenceMessage(seconds: Int(seconds)), silence: true)
+    func terminalNotifyProcessComplete(_ terminal: TerminalViewController, summary: String, body: String) {
+        delegate?.sessionDidReceiveNotification(self, terminal: terminal, title: summary, body: body, kind: .completed)
+    }
+
+    func terminalNotifySilence(_ terminal: TerminalViewController, seconds: TimeInterval, body: String?) {
+        delegate?.sessionDidReceiveNotification(self, terminal: terminal, title: UIStrings.text("Terminal Activity"),
+                                                body: body ?? UIStrings.silenceMessage(seconds: Int(seconds)), kind: .silence)
     }
 
     func terminalSyncInput(_ terminal: TerminalViewController, event: SyncInputEvent) {

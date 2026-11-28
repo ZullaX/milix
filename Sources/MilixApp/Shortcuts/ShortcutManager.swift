@@ -1,10 +1,27 @@
 import AppKit
+import Carbon.HIToolbox
 import MilixCore
 
 final class ShortcutManager {
+    static func importTilixBindings(from url: URL, into store: inout KeybindingsStore) throws {
+        let imported = try TilixConfigurationImport.keybindings(from: url)
+        let combined = store.allBindings().merging(imported) { _, value in value }
+        for (action, value) in imported.sorted(by: { $0.key < $1.key }) {
+            if value == "disabled" { continue }
+            guard let shortcut = GTKAccelerator(value), !shortcut.isReserved,
+                  !combined.contains(where: { $0.key != action && GTKAccelerator($0.value) == shortcut }) else {
+                throw NSError(domain: "Milix.ShortcutImport", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: UIStrings.format("Cannot assign the imported shortcut for %@.", action)
+                ])
+            }
+        }
+        store.setShortcuts(imported)
+    }
+
     private let settings: AppSettings
     private let profiles: ProfileStore
     private let bindings: () -> KeybindingsStore
+    private let openMenu: (AppWindowController) -> Bool
     private let activeRouter: () -> ActionRouter?
     private var monitor: Any?
     private var actions: [GTKAccelerator: String] = [:]
@@ -12,11 +29,13 @@ final class ShortcutManager {
     private var observers: [NSObjectProtocol] = []
 
     init(settings: AppSettings, profiles: ProfileStore, bindings: @escaping () -> KeybindingsStore = { KeybindingsStore() },
+         openMenu: @escaping (AppWindowController) -> Bool = { $0.openKeyboardMenu() },
          activeRouter: @escaping () -> ActionRouter?) {
         self.settings = settings
         self.profiles = profiles
         self.bindings = bindings
         self.activeRouter = activeRouter
+        self.openMenu = openMenu
         reload()
         for name in [ProfileStore.didChange, KeybindingsStore.didChange] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
@@ -58,9 +77,15 @@ final class ShortcutManager {
 
     @discardableResult
     func handle(_ event: NSEvent) -> Bool {
-        guard settings.acceleratorsEnabled, let router = activeRouter(),
-              let window = router.window?.window, event.window === window,
-              window.attachedSheet == nil,
+        guard let router = activeRouter(), let controller = router.window,
+              let window = controller.window, event.window === window,
+              window.attachedSheet == nil else { return false }
+        if controller.handleSidebarNavigationKey(event) { return true }
+        if settings.menuAcceleratorEnabled, event.keyCode == UInt16(kVK_F10),
+           event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty {
+            if event.isARepeat || openMenu(controller) { return true }
+        }
+        guard settings.acceleratorsEnabled,
               let shortcut = GTKAccelerator(event: event)?.unshiftedSymbol else { return false }
         if window.firstResponder is NSTextView {
             guard router.window?.activeSession?.activeTerminal?.searchHasFocus == true,

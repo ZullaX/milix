@@ -19,6 +19,7 @@ struct KeybindingsPreferencesView: View {
         VStack {
             HStack {
                 TextField("Filter actions", text: $search)
+                Button(UIStrings.text("Import Tilix Shortcuts…"), action: importShortcuts)
                 Button(UIStrings.text("Reset Defaults…")) { confirmReset = true }
             }.padding(.horizontal)
             List(matching, id: \.self) { action in
@@ -36,10 +37,25 @@ struct KeybindingsPreferencesView: View {
             }
             Button(UIStrings.text("Cancel"), role: .cancel) {}
         }
-        .alert(UIStrings.text("Shortcut Already in Use"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .alert(UIStrings.text("Could Not Assign Shortcut"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(UIStrings.text("OK")) { error = nil }
         } message: { Text(error ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: KeybindingsStore.didChange)) { _ in keys = KeybindingsStore() }
+    }
+
+    private func importShortcuts() {
+        guard let window = NSApp.keyWindow else { return }
+        let panel = NSOpenPanel()
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                var updated = keys
+                try ShortcutManager.importTilixBindings(from: url, into: &updated)
+                keys = updated
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
     }
 
     private func update(_ id: String, value: String) {
