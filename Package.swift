@@ -18,9 +18,10 @@ let package = Package(
             path: "Sources/MilixCore",
             resources: [.copy("Resources/schemes"), .copy("Resources/x11-colors")]
         ),
+        .target(name: "MilixUpdater", linkerSettings: [.linkedFramework("AppKit")]),
         .executableTarget(
             name: "Milix",
-            dependencies: ["MilixCore", "SwiftTerm"],
+            dependencies: ["MilixCore", "SwiftTerm", "MilixUpdater"],
             path: "Sources/MilixApp",
             resources: [
                 .copy("Resources/Icons"),

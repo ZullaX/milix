@@ -13,6 +13,6 @@ let package = Package(
             .define("HAVE_CONFIG_H"), .define("PCRE2_CODE_UNIT_WIDTH", to: "8")
         ]),
         .target(name: "TerminalPatterns", dependencies: ["CPcre2"]),
-        .target(name: "SwiftTerm", dependencies: ["TerminalPatterns"], resources: [.process("Apple/Metal/Shaders.metal")])
+        .target(name: "SwiftTerm", dependencies: ["TerminalPatterns"], resources: [.copy("Apple/Metal/Shaders.metal")])
     ]
 )

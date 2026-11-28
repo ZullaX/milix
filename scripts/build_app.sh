@@ -25,16 +25,6 @@ if [[ -n "${MILIX_BUILD_ARCH:-}" ]]; then
         *) echo "MILIX_BUILD_ARCH must be arm64 or x86_64" >&2; exit 1 ;;
     esac
 fi
-build_system=${TILIX_SWIFT_BUILD_SYSTEM:-}
-if [[ -z "$build_system" ]] && ! xcrun metal --version >/dev/null 2>&1; then
-    if swift build "${build_args[@]}" --build-system native --show-bin-path >/dev/null 2>&1; then
-        build_system=native
-        echo "Metal Toolchain unavailable. Building with SwiftPM native." >&2
-    fi
-fi
-if [[ -n "$build_system" ]]; then
-    build_args+=(--build-system "$build_system")
-fi
 swift build "${build_args[@]}" --product Milix
 bin=$(swift build "${build_args[@]}" --show-bin-path)
 
@@ -104,6 +94,28 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 if [[ -n "$installer_id" ]]; then
     /usr/libexec/PlistBuddy -c "Add :MilixInstallerID string $installer_id" "$app/Contents/Info.plist"
+fi
+if [[ -n "${MILIX_SPARKLE_PUBLIC_KEY:-}" ]]; then
+    : "${MILIX_SPARKLE_DIR:?Sparkle distribution is required}"
+    if [[ ! "$MILIX_SPARKLE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+        echo "Expected a base64 Sparkle public key" >&2
+        exit 1
+    fi
+    arch=${MILIX_BUILD_ARCH:-$(uname -m)}
+    case "$arch" in
+        arm64|x86_64) ;;
+        *) echo "Unsupported update architecture: $arch" >&2; exit 1 ;;
+    esac
+    mkdir -p "$app/Contents/Frameworks"
+    sparkle="$app/Contents/Frameworks/Sparkle.framework"
+    ditto "$MILIX_SPARKLE_DIR/Sparkle.framework" "$sparkle"
+    cp "$MILIX_SPARKLE_DIR/LICENSE" "$app/Contents/Resources/Sparkle.LICENSE"
+    /usr/libexec/PlistBuddy \
+        -c "Add :SUFeedURL string https://github.com/ZullaX/milix/releases/latest/download/appcast-$arch.xml" \
+        -c "Add :SUPublicEDKey string $MILIX_SPARKLE_PUBLIC_KEY" \
+        -c "Add :SURequireSignedFeed bool true" \
+        -c "Add :SUVerifyUpdateBeforeExtraction bool true" \
+        -c "Add :SUEnableAutomaticChecks bool true" "$app/Contents/Info.plist"
 fi
 plutil -lint "$app/Contents/Info.plist"
 codesign --sign - "$app"

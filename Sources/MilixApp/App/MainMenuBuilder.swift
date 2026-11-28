@@ -1,4 +1,5 @@
 import AppKit
+import MilixUpdater
 
 enum MainMenuBuilder {
     static func keyboardMenu(from source: NSMenu) -> NSMenu {
@@ -29,6 +30,9 @@ enum MainMenuBuilder {
         }
         let app = submenu("Milix")
         app.addItem(withTitle: UIStrings.text("About Milix"), action: #selector(AppWindowController.showAbout), keyEquivalent: "").target = controller
+        if let update = MilixMakeUpdateMenuItem(UIStrings.text("Check for Updates…")) {
+            app.addItem(update)
+        }
         app.addItem(withTitle: UIStrings.text("Preferences…"), action: #selector(AppWindowController.showPreferences), keyEquivalent: ",").target = controller
         app.addItem(.separator())
         app.addItem(withTitle: UIStrings.text("Hide Milix"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")

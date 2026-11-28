@@ -49,7 +49,6 @@ swift test
 TILIX_RUN_APPKIT_SMOKE=1 TILIX_TEST_DISPLAY=builtin swift test
 ```
 
-Если Xcode сообщает об отсутствии Metal Toolchain, установите компонент командой `xcodebuild -downloadComponent MetalToolchain`. Скрипты сборки могут выбрать SwiftPM native автоматически, если установленная версия SwiftPM его поддерживает.
 
 [Документация проекта](doc/README.md) включает карту архитектуры, сценарии отладки и проверку релиза.
 
