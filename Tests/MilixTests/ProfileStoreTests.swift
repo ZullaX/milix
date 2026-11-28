@@ -362,7 +362,6 @@ final class ProfileStoreTests: XCTestCase {
 
     func testProfileReturnsFields() {
         let store = ProfileStore()
-        let defaultProfile = store.profile(id: store.defaultProfileID)
         let name = "My Custom Profile"
         let custom = store.createProfile(name: name)
 
@@ -452,7 +451,7 @@ final class ProfileStoreTests: XCTestCase {
         // Default should update to the remaining profile
         XCTAssertFalse(store.allProfileIDs().contains(defaultId))
         XCTAssertEqual(store.allProfileIDs().count, 1)
-        XCTAssertEqual(store.defaultProfileID, store.allProfileIDs()[0])
+        XCTAssertEqual(store.defaultProfileID, extra.id)
     }
 
     // MARK: - Default Profile ID Get/Set
@@ -467,7 +466,7 @@ final class ProfileStoreTests: XCTestCase {
     func testDefaultProfileIDSetterPersists() {
         let store = ProfileStore()
         let extra = store.createProfile(name: "Second")
-        let newDefault = store.allProfileIDs()[1]
+        let newDefault = extra.id
 
         store.defaultProfileID = newDefault
         XCTAssertEqual(store.defaultProfileID, newDefault)

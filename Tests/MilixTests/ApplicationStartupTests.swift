@@ -409,7 +409,6 @@ final class ApplicationStartupTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let primary = try SingleInstanceCoordinator(namespace: "test", group: nil, baseDirectory: folder)
-        let secondary = try SingleInstanceCoordinator(namespace: "test", group: nil, baseDirectory: folder)
         XCTAssertTrue(try primary.claimPrimary())
         let profiles = ProfileStore()
         let custom = profiles.createProfile(name: "Split target")
@@ -434,6 +433,7 @@ final class ApplicationStartupTests: XCTestCase {
             DispatchQueue.global().async {
                 defer { done.fulfill() }
                 do {
+                    let secondary = try SingleInstanceCoordinator(namespace: "test", group: nil, baseDirectory: folder)
                     let reply = try secondary.forwardAndWait(parameters, timeout: 3)
                     XCTAssertEqual(reply.status, status)
                     if let diagnostic { XCTAssertTrue(reply.diagnostic?.contains(diagnostic) == true) }

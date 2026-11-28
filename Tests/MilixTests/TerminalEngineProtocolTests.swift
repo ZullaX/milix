@@ -78,8 +78,8 @@ final class MockTerminalEngine: TerminalEngineProtocol {
 final class TerminalEngineProtocolTests: XCTestCase {
 
     func testMockConformsToProtocol() {
-        let engine = MockTerminalEngine(uuid: "test-1")
-        XCTAssertTrue(engine is TerminalEngineProtocol)
+        let engine: any TerminalEngineProtocol = MockTerminalEngine(uuid: "test-1")
+        XCTAssertEqual(engine.uuid, "test-1")
     }
 
     func testMockInitialState() {

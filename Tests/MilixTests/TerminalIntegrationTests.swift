@@ -656,7 +656,7 @@ final class TerminalIntegrationTests: XCTestCase {
         XCTAssertEqual(view.font, font)
 
         let marker = folder.appendingPathComponent("stty")
-        let input = try XCTUnwrap(view as? NSTextInputClient)
+        let input: NSTextInputClient = view
         input.insertText("stty size > " + Bookmark.quote(marker.path) + "\r",
                          replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertTrue(waitFor { (try? Data(contentsOf: marker).isEmpty) == false })

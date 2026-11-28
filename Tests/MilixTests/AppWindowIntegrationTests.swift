@@ -67,9 +67,9 @@ final class AppWindowIntegrationTests: XCTestCase {
         settings.windowSaveState = true
         let profiles = ProfileStore()
         var decisions: [(Bool) -> Void] = []
-        let controller = AppWindowController(profiles: profiles, settings: settings, preferredScreen: try AppKitSmokeDisplay.selected()) { _, _, _, decision in
-            decisions.append(decision)
-        }
+        let controller = AppWindowController(profiles: profiles, settings: settings,
+                                             preferredScreen: try AppKitSmokeDisplay.selected(),
+                                             confirm: { _, _, _, decision in decisions.append(decision) })
         controller.launch()
         let window = try XCTUnwrap(controller.window)
         try AppKitSmokeDisplay.assertPlacement(window)
