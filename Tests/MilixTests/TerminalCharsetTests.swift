@@ -80,6 +80,14 @@ final class TerminalCharsetTests: XCTestCase {
         XCTAssertEqual(charset.encode([17, 19, 27, 91, 109][...]), [17, 19, 27, 91, 109])
     }
 
+    func testISO2022KoreanInputResetsShiftForASCIIAndTerminalControls() throws {
+        let charset = try XCTUnwrap(TerminalCharset("ISO-2022-KR"))
+        let text = "한A\u{1B}[31m국"
+        let expected: [UInt8] = [27, 36, 41, 67, 14, 71, 81, 15, 65, 27, 91, 51, 49, 109, 14, 49, 57, 15]
+        XCTAssertEqual(charset.encode(Array(text.utf8)[...]), expected)
+        XCTAssertEqual(charset.decode(expected[...]), Array(text.utf8))
+    }
+
     @MainActor
     func testISO2022KeepsColorSequencesSeparateFromShiftedTextAcrossReads() throws {
         _ = NSApplication.shared

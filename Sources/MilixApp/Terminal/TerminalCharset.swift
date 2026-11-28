@@ -64,6 +64,7 @@ final class TerminalCharset {
     private var escapeState = EscapeState.text
     private var pendingEscape: [UInt8] = []
     private let preservesTerminalEscapes: Bool
+    private let isISO2022KR: Bool
     private let isTCVN: Bool
     private let passesThroughDelete: Bool
     private let usesArmenianPunctuationAliases: Bool
@@ -72,12 +73,15 @@ final class TerminalCharset {
     init?(_ name: String) {
         let wireName = Self.wireNames[name] ?? name
         guard let decoder = Self.open(to: Self.utf8, from: wireName) else { return nil }
-        guard let encoder = Self.open(to: wireName, from: Self.utf8) else {
+        let isISO2022KR = name == "ISO-2022-KR"
+        // Some macOS releases decode ISO-2022-KR but cannot encode Korean with it.
+        guard let encoder = Self.open(to: isISO2022KR ? "EUC-KR" : wireName, from: Self.utf8) else {
             iconv_close(decoder)
             return nil
         }
         self.decoder = decoder
         self.encoder = encoder
+        self.isISO2022KR = isISO2022KR
         switch name {
         case "ISO-2022-JP":
             iso2022Designations = Set(["$@", "$B", "(B", "(J", "(I"].map { [27] + Array($0.utf8) })
@@ -117,6 +121,7 @@ final class TerminalCharset {
     func encode(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
         if isTCVN { return convertTCVN(bytes, decoding: false) }
         var output = convert(Array(bytes), with: encoder, decoding: false)
+        if isISO2022KR { return encodeKoreanShifts(output) }
         if !iso2022Designations.isEmpty { output += finishEncodingShift() }
         guard usesArmenianPunctuationAliases else { return output }
         // iconv prefers duplicate high-byte forms of ASCII punctuation in ARMSCII-8.
@@ -130,6 +135,40 @@ final class TerminalCharset {
             default: return $0
             }
         }
+    }
+
+    private func encodeKoreanShifts(_ bytes: [UInt8]) -> [UInt8] {
+        // EUC-KR and ISO-2022-KR share KS X 1001. ISO-2022-KR sends its
+        // two-byte characters with the high bits cleared inside SO/SI.
+        var result: [UInt8] = []
+        var designated = false
+        var shifted = false
+        var index = 0
+        while index < bytes.count {
+            let byte = bytes[index]
+            if (0xA1...0xFE).contains(byte), index + 1 < bytes.count,
+               (0xA1...0xFE).contains(bytes[index + 1]) {
+                if !designated {
+                    result += [27, 36, 41, 67]
+                    designated = true
+                }
+                if !shifted {
+                    result.append(14)
+                    shifted = true
+                }
+                result += [byte & 0x7F, bytes[index + 1] & 0x7F]
+                index += 2
+            } else {
+                if shifted {
+                    result.append(15)
+                    shifted = false
+                }
+                result.append(byte < 128 ? byte : 63)
+                index += 1
+            }
+        }
+        if shifted { result.append(15) }
+        return result
     }
 
     private func decodeWithTerminalEscapes(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
@@ -254,7 +293,7 @@ final class TerminalCharset {
                     pointer = invalid + 1
                     remaining -= 1
                 } else {
-                    if !iso2022Designations.isEmpty { output += finishEncodingShift() }
+                    if !iso2022Designations.isEmpty && !isISO2022KR { output += finishEncodingShift() }
                     output.append(63)
                     var skipped = 1
                     while skipped < remaining && (UInt8(bitPattern: invalid[skipped]) & 0xC0) == 0x80 { skipped += 1 }
