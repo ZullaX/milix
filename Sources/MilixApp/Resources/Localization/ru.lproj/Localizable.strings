@@ -407,3 +407,8 @@
 "Unlock terminal grid" = "Снять фиксацию сетки терминала";
 
 "Check for Updates…" = "Проверить обновления…";
+"Language" = "Язык";
+"Restart Milix to apply the language change." = "Перезапустите Milix, чтобы сменить язык.";
+"Press a shortcut…" = "Нажмите сочетание клавиш…";
+"A process is still running in this window." = "В этом окне всё ещё выполняется процесс.";
+"There are multiple sessions open in this window." = "В этом окне открыто несколько сеансов.";

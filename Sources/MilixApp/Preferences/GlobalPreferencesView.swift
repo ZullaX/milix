@@ -90,6 +90,18 @@ struct GlobalPreferencesView: View {
     }
 
     @ViewBuilder private var appearance: some View {
+        Section {
+            Picker(UIStrings.text("Language"), selection: binding(\.interfaceLanguage)) {
+                ForEach(UIStrings.languages, id: \.code) { language in
+                    Text(language.name).tag(language.code)
+                }
+            }
+            if UIStrings.languages.contains(where: { $0.code == settings.interfaceLanguage }),
+               settings.interfaceLanguage != UIStrings.activeLanguage {
+                Text(UIStrings.text("Restart Milix to apply the language change."))
+                    .foregroundStyle(.secondary)
+            }
+        }
         Section(UIStrings.text("Window")) {
             preferencePicker("Theme", binding(\.themeVariant))
             preferencePicker("Window style", binding(\.windowStyle))

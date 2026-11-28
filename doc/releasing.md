@@ -1,29 +1,25 @@
-# Сборка и релизы
+# Building and releasing Milix
 
-## Сборка
+## Build
 
-Для текущего Mac с Xcode и Swift 6:
+Use Xcode and Swift 6 on macOS.
 
 ```bash
 ./scripts/build_app.sh
 ./scripts/build_dmg.sh
 ```
 
-Скрипты принимают новый путь к выходному файлу первым аргументом. По умолчанию результат записывается в `dist/`. `build_app.sh` собирает `.app`, добавляет ресурсы, лицензии и локальную подпись. `build_dmg.sh` добавляет ярлык /Applications, метаданные окна Finder и идентификатор установочного образа.
+Each script accepts a new output path. The default destination is `dist/`. The app builder packages resources and licenses and applies an ad hoc signature. The DMG builder adds the Applications shortcut, Finder layout, and installer identifier. SwiftPM packages the Metal shader source for SwiftTerm to compile when it initializes the Metal renderer. Set `TILIX_SWIFT_SCRATCH_PATH` to change the build directory.
 
-SwiftPM включает исходник Metal-шейдера в ресурсы приложения. SwiftTerm компилирует его при запуске Metal-рендерера. `TILIX_SWIFT_SCRATCH_PATH` задаёт каталог сборки скриптов.
-
-Для сборки Intel-образа на Apple Silicon задайте архитектуру явно.
+To cross-build an Intel DMG on Apple Silicon:
 
 ```bash
 MILIX_BUILD_ARCH=x86_64 ./scripts/build_dmg.sh
 ```
 
-Допустимые значения `MILIX_BUILD_ARCH` — `arm64` и `x86_64`. Без
-переменной скрипты используют архитектуру текущего процесса. Для запуска
-Intel-сборки на Apple Silicon нужна Rosetta.
+Supported values are `arm64` and `x86_64`. By default the scripts target the architecture of the current process. Running an Intel build on Apple Silicon requires Rosetta.
 
-## Проверка образа
+## Verify a disk image
 
 ```bash
 image="dist/Milix-$(uname -m).dmg"
@@ -36,48 +32,27 @@ readlink "$mount_dir/Applications"
 hdiutil detach "$mount_dir"
 ```
 
-Для ручной проверки скопируйте приложение в «Программы» и откройте с подключённым исходным образом. Приложение должно предложить убрать только соответствующий установщик. Проверьте также запуск обычного терминала, ассоциацию `.tilix` и службу Finder **Open in Milix**.
+For interactive verification, copy Milix into Applications and launch it while the original image is mounted. Check installer cleanup, PTY startup, the `.tilix` file association, and the **Open in Milix** Finder service.
 
-## Публикация
+## Publish
 
-[GitHub Actions](../.github/workflows/ci.yml) запускает Swift-тесты на каждый push. Для тегов версий после успешных тестов собираются DMG для Apple Silicon (`arm64`) и Intel (`x86_64`). Для обоих образов проверяются архитектура, версия приложения, подпись, наличие лицензии PCRE2 и совпадение таблицы цветов X.Org и её лицензии с исходными ресурсами. Образы и их SHA‑256 публикуются в одном GitHub Release вместе с архивом исходников по тегу. Теги с суффиксом, например `v0.2.0-rc.1`, создают предварительный релиз. Повторный запуск сохраняет уже опубликованные файлы.
+[GitHub Actions](../.github/workflows/ci.yml) runs Swift tests on branch pushes, pull requests, version-tag pushes, and manual runs. A version-tag push that passes tests builds and verifies both DMGs, then publishes the DMGs, checksums, and eligible Sparkle feeds. Tags such as `v0.3.0-rc.1` publish prereleases. A rerun preserves an existing release.
 
-1. Обновите и закоммитьте версию в [Constants.swift](../Sources/MilixCore/Constants/Constants.swift). Для тега `v0.2.0` строка версии приложения должна иметь вид `0.2.0-macOS.N`, где `N` — номер сборки.
-2. Прогоните [GUI-тесты](debugging.md#целевые-прогоны) в активной сессии macOS. CI запускает стандартный набор Swift-тестов без GUI и Keychain smoke-тестов, требующих отдельного включения.
-3. Отправьте коммит и тег. Проверьте запуск в **Actions** и файлы во вкладке **Releases**.
+1. Update and commit the version in [Constants.swift](../Sources/MilixCore/Constants/Constants.swift). Match the tag's numeric version and increment the build number after `-macOS.` for every release. For example, `v0.3.0` could use `0.3.0-macOS.4` after build 3.
+2. Run the [GUI tests](debugging.md#targeted-tests) in an active macOS session. CI runs the standard test suite. AppKit and Keychain smoke tests need separate opt-in.
+3. Push the commit and a tag pointing to that commit. Verify the workflow in **Actions** and the assets in **Releases**.
 
 ```bash
-git push origin main
-git tag -a v0.2.0 -m 'Milix v0.2.0'
-git push origin v0.2.0
+git tag -a v0.3.0 -m 'Milix v0.3.0'
+git push --atomic origin main refs/tags/v0.3.0
 ```
 
-Файл `.dmg` подписан локально. Для установки скачанной сборки без предупреждения Gatekeeper нужен отдельный процесс подписи Developer ID и нотариализации Apple.
+## Sparkle updates
 
-## Обновления Sparkle
+The stable signing keys are already configured for the Milix repository. A stable tag automatically publishes both signed feeds under the latest release and links each feed to the matching tagged DMG. Preserve the existing keys across releases. `CFBundleVersion` must increase for Sparkle to offer an update.
 
-Стабильные теги с настроенным Sparkle добавляют в меню **Milix** пункт
-**Проверить обновления…**. Sparkle проверяет релизы в фоне, а автоматическая
-установка при выходе включается пользователем. После установки новой
-версии текущие терминальные процессы запускаются заново при открытии
-приложения. Сохраните работу и завершите SSH-сеансы перед выбором
-«Установить и перезапустить».
+Users install the first Sparkle-enabled build manually and can then choose **Milix → Check for Updates…** or enable background downloads with installation on quit. Installation and relaunch end live PTY processes. Save your work and close remote sessions before restarting.
 
-Для включения на GitHub сгенерируйте отдельную пару ключей через
-[инструменты Sparkle](https://sparkle-project.org/documentation/):
+For a separate repository, generate a pair with [Sparkle's tools](https://sparkle-project.org/documentation/). Set the Actions variable `MILIX_SPARKLE_PUBLIC_KEY` and the secret `MILIX_SPARKLE_PRIVATE_KEY`. Use the base64 export of a 32-byte private seed and keep a backup outside the repository. CI verifies the pinned Sparkle archive and sends the private key to the signing tool through standard input.
 
-- Публичный ключ добавьте как переменную Actions `MILIX_SPARKLE_PUBLIC_KEY`.
-- Экспортированный закрытый ключ в формате base64 (32 байта до кодирования) добавьте как секрет Actions
-  `MILIX_SPARKLE_PRIVATE_KEY`. Храните резервную копию закрытого ключа вне
-  репозитория.
-
-CI скачивает закреплённую по SHA‑256 сборку Sparkle. Публичный ключ входит
-в приложение. Закрытый ключ передаётся по stdin только при подписи
-образов и XML. Каждая архитектура получает собственную ленту в assets
-последнего стабильного релиза. Ссылки на DMG указывают на конкретный тег.
-
-После включения ключи нужны для каждого стабильного релиза. Увеличивайте
-номер сборки `N` в `applicationVersion` при каждом релизе, так как Sparkle
-сравнивает `CFBundleVersion`. Первую версию со Sparkle нужно установить
-вручную. Для распространения без предупреждений Gatekeeper добавьте
-подпись Developer ID и нотариализацию.
+The public builds use ad hoc signing. Apple Developer ID signing and notarization are needed for distribution without the corresponding Gatekeeper warnings.

@@ -136,8 +136,8 @@ package enum QuakePosition: String, CaseIterable {
 
 // MARK: - App Settings Keys
 
-/// All keys defined in `com.gexperts.Tilix.Settings` schema.
-/// Each rawValue is the exact key name from the gschema XML.
+/// Global preference keys used by Milix.
+/// Keys shared with Tilix retain their original gschema names.
 enum AppSettingKey: String, CaseIterable {
   case windowState = "window-state"
   case windowSaveState = "window-save-state"
@@ -155,6 +155,7 @@ enum AppSettingKey: String, CaseIterable {
   case enableWideHandle = "enable-wide-handle"
   case closeWithLastSession = "close-with-last-session"
   case useOverlayScrollbar = "use-overlay-scrollbar"
+  case interfaceLanguage = "interface-language"
   case themeVariant = "theme-variant"
   case newInstanceMode = "new-instance-mode"
   case notifyOnProcessComplete = "notify-on-process-complete"

@@ -173,6 +173,11 @@ package final class AppSettings {
         set { defaults.set(newValue, forKey: key(for: .useOverlayScrollbar)); notify(.useOverlayScrollbar) }
     }
 
+    package var interfaceLanguage: String {
+        get { defaults.string(forKey: key(for: .interfaceLanguage)) ?? "en" }
+        set { defaults.set(newValue, forKey: key(for: .interfaceLanguage)); notify(.interfaceLanguage) }
+    }
+
     // MARK: theme-variant
 
     package var themeVariant: ThemeVariant {

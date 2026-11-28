@@ -1,37 +1,17 @@
-# CREDITS
+# Credits
 
-## Tilix (Linux — оригинал)
+## Milix for macOS
 
-Автор и мейнтейнер: **Gerald Nunn**
+Maintained by [ZullaX](https://github.com/ZullaX). Milix uses Swift, AppKit, and SwiftTerm and is distributed under the [Mozilla Public License 2.0](LICENSE).
 
-Полный список контрибьюторов: [список авторов Tilix](https://github.com/gnunn1/tilix/blob/46b6a7c6/CREDITS.md)
+## Tilix for Linux
 
-Основные контрибьюторы:
-- Philip Wolfer
-- dsboger
-- Egmont Koblinger
-- Bilal Elmoussaoui
-- Alex Diavatis
-- Alex Whitman
-- Boiethios
-- Matthias Clausen
-- Christian Herget
-- Allan Day
+Tilix was created by Gerald Nunn and its contributors. See the [upstream credits](https://github.com/gnunn1/tilix/blob/46b6a7c6/CREDITS.md) for the full list.
 
-Благодарности (проекты, без которых Tilix не существовал бы):
-- Christian Pesch — GTK VTE
-- Mike Wey — GtkD
-- The D Foundation
-- Gnome Project
+Contributors include Philip Wolfer, dsboger, Egmont Koblinger, Bilal Elmoussaoui, Alex Diavatis, Alex Whitman, Boiethios, Matthias Clausen, Christian Herget, and Allan Day.
+
+Tilix also thanks Christian Pesch (GTK VTE), Mike Wey (GtkD), the D Foundation, and the GNOME Project. See the [icon notice](Resources/AppIcon.LICENSE) for artwork derived from Tilix.
 
 ## SwiftTerm
 
-Библиотека эмулятора терминала: [migueldeicaza/SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)
-
-## macOS порт
-
-Автор порта Milix для macOS — [ZullaX](https://github.com/ZullaX).
-
-macOS порт: **Swift + AppKit + SwiftTerm**
-
-Используется лицензия **MPL-2.0** (как у upstream Tilix).
+Milix uses [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for terminal emulation. See [the bundled license](Vendor/SwiftTerm/LICENSE) and the [PCRE2 notes](Vendor/SwiftTerm/PCRE2.md).

@@ -132,7 +132,7 @@ private struct ShortcutRecorder: NSViewRepresentable {
 
         @objc private func begin() {
             stop()
-            title = "Press a shortcut…"
+            title = UIStrings.text("Press a shortcut…")
             observer = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
                                                               object: window, queue: .main) { [weak self] _ in self?.stop() }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in

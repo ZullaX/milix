@@ -1,8 +1,8 @@
 # Milix
 
-Milix — нативный терминал для macOS на Swift, AppKit и SwiftTerm. Корень Swift-пакета и Git-репозитория совпадает.
+Milix is a native macOS terminal built with Swift, AppKit, and SwiftTerm. The Swift package and Git repository share the same root.
 
-- Начинайте с [карты документации](doc/README.md) и [архитектуры](doc/architecture.md). В архитектуре указаны точки входа окон, сеансов, терминала и хранения данных.
-- Для воспроизведения ошибки используйте [гайд по отладке](doc/debugging.md). Указывайте, относится ли проверка к модели, живому PTY, AppKit или установленному бандлу.
-- Для работы с файлами сессий, настройками и профилями проверяйте чтение существующих данных. Изменения AppKit проверяйте также с реальным окном.
-- Для выпуска используйте [гайд по сборке и релизам](doc/releasing.md).
+- Start with the [documentation index](doc/README.md) and [architecture guide](doc/architecture.md). They point to the entry points for windows, sessions, terminals, and storage.
+- Reproduce issues using the [debugging guide](doc/debugging.md). Record whether verification exercised the model, a live PTY, AppKit, or the installed bundle.
+- When changing session files, settings, or profiles, verify that existing data still loads. Test AppKit changes in a real window.
+- Follow the [release guide](doc/releasing.md) for releases and [localization guide](doc/localization.md) for interface strings.

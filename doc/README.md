@@ -1,9 +1,7 @@
-# Документация Milix
+# Milix documentation
 
-| Задача | Где искать |
-| --- | --- |
-| Понять, как запускается приложение и кому принадлежат окно, сеанс и PTY | [Архитектура](architecture.md) |
-| Воспроизвести проблему с вводом, цветом, прокруткой, переносом панели или запуском | [Отладка](debugging.md) |
-| Собрать и проверить приложение или установочный образ | [Сборка и релизы](releasing.md) |
-
-Требования к системе, установка и список пользовательских функций находятся в [главном README](../README.md).
+- [Architecture](architecture.md) covers startup, routing, windows, sessions, panes, and PTYs.
+- [Debugging](debugging.md) explains how to reproduce terminal, window, and installation issues.
+- [Building and releasing](releasing.md) covers CI, disk images, and Sparkle updates.
+- [Localization](localization.md) explains how to add or improve a translation.
+- [Project README](../README.md) covers installation and features.

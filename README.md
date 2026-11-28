@@ -1,57 +1,45 @@
 <div align="center">
-  <img src="Resources/AppIcon.png" alt="Значок Milix" width="104" height="104">
+  <img src="Resources/AppIcon.png" alt="Milix app icon" width="104" height="104">
   <h1>Milix</h1>
-  <p><strong>Терминал для macOS с разбиением на панели</strong></p>
-  <p>Вкладки, сеансы, синхронный ввод и профили в одном окне.</p>
-  <p><strong><a href="https://github.com/ZullaX/milix/releases/latest/download/Milix-arm64.dmg">Скачать для Apple Silicon</a></strong> · <a href="https://github.com/ZullaX/milix/releases/latest/download/Milix-x86_64.dmg">Скачать для Intel</a> · <a href="https://github.com/ZullaX/milix/releases">Релизы</a></p>
-  <p><a href="#установка">Установка</a> · <a href="#возможности">Возможности</a> · <a href="#разработка">Разработка</a></p>
+  <p><strong>A tiling terminal for macOS</strong></p>
+  <p>Split panes, organize sessions, and send input to several terminals at once.</p>
+  <p><a href="https://github.com/ZullaX/milix/releases/latest/download/Milix-arm64.dmg">Download for Apple Silicon</a> · <a href="https://github.com/ZullaX/milix/releases/latest/download/Milix-x86_64.dmg">Download for Intel</a> · <a href="https://github.com/ZullaX/milix/releases">Releases</a></p>
+  <p><a href="doc/readme/de.md">Deutsch</a> · <a href="doc/readme/es.md">Español</a> · <a href="doc/readme/fr.md">Français</a> · <a href="doc/readme/it.md">Italiano</a> · <a href="doc/readme/pl.md">Polski</a> · <a href="doc/readme/pt-BR.md">Português</a> · <a href="doc/readme/ru.md">Русский</a> · <a href="doc/readme/zh-Hans.md">简体中文</a> · <a href="doc/readme/ja.md">日本語</a> · <a href="doc/readme/ko.md">한국어</a></p>
 </div>
 
-Milix — независимый аналог [Tilix для Linux](https://github.com/gnunn1/tilix), переписанный для macOS на Swift и AppKit. За эмуляцию терминала отвечает [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm).
+Milix is an independent macOS reimplementation of [Tilix for Linux](https://github.com/gnunn1/tilix), built with Swift, AppKit, and [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm).
 
-## Установка
+## Install
 
-Milix рассчитан на **macOS 13 и новее**. В [последнем релизе](https://github.com/ZullaX/milix/releases/latest) доступны отдельные DMG для Apple Silicon и Intel. Откройте образ, перетащите Milix в папку **Программы** и запустите установленную копию. Если образ ещё открыт, Milix предложит извлечь его и переместить установщик в Корзину.
+Milix requires **macOS 13 or later**. Download the DMG for your Mac, open it, and drag Milix into **Applications**. If the disk image is still mounted the first time you open the installed app, Milix can eject it and move the installer to the Trash.
 
-Сборка подписана локально и не нотариализирована Apple. Gatekeeper может запросить дополнительное подтверждение или заблокировать запуск на управляемом Mac. [Как macOS проверяет приложения](https://support.apple.com/en-us/102445)
+Install **v0.2.2 or later** once from a DMG to enable Sparkle. After that, choose **Milix → Check for Updates…** or opt into automatic installation on quit. Public builds are ad hoc signed. Gatekeeper behavior depends on your Mac’s security settings. [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445)
 
-Для сборки на Intel или из исходников нужны Xcode и Swift 6:
+The interface starts in English. Change it under **Milix → Preferences → Appearance → Language**, then restart Milix.
+
+## Features
+
+- Split terminals horizontally or vertically, drag panes and tabs between windows, and switch sessions using tabs or sidebar thumbnails.
+- Broadcast input to a session, with a participation toggle on each pane.
+- Configure shells, fonts, palettes, transparency, and fixed grids per pane. Import or export Tilix color schemes in JSON.
+- Save layouts as `.tilix` documents and reopen them from Finder or the File menu.
+- Open the drop-down terminal with a global shortcut or launch Milix in a Finder folder using **Open in Milix**.
+- Search scrollback, use bookmarks and advanced paste, and insert passwords from Keychain.
+
+## Build and contribute
+
+Use Xcode and Swift 6.
 
 ```bash
 git clone https://github.com/ZullaX/milix.git
 cd milix
+swift run Milix
+swift test
 ./scripts/build_dmg.sh
 ```
 
-Готовый образ для архитектуры текущего Mac появится в `dist/`.
+The DMG is written to `dist/`. Use `./scripts/build_app.sh` to build only the app. See the [documentation index](doc/README.md) for development or the [localization guide](doc/localization.md) to contribute a translation.
 
-## Возможности
+## License and credits
 
-- **Панели и вкладки.** Делите окно по горизонтали или вертикали, переносите панели между окнами и переключайтесь между сеансами через вкладки или боковую панель с миниатюрами.
-- **Синхронный ввод.** Отправляйте один ввод в несколько панелей сеанса. Кнопка в шапке каждой панели управляет её участием.
-- **Профили.** Настраивайте оболочку, шрифт, цвета и прозрачность. Импортируйте и экспортируйте цветовые схемы Tilix в JSON.
-- **Сеансы.** Сохраняйте раскладки в `.tilix` и открывайте их из Finder. Файлы сеансов Tilix для Linux можно загрузить через меню **Файл**.
-- **Quake и Finder.** Вызывайте выпадающий терминал горячей клавишей и открывайте папки через службу **Open in Milix**.
-- **Работа с выводом.** В терминале есть поиск по истории, индивидуальная прокрутка панелей, закладки, расширенная вставка и подстановка паролей из Связки ключей.
-
-## Разработка
-
-```bash
-swift run Milix
-swift test
-```
-
-Чтобы собрать только приложение, запустите `./scripts/build_app.sh`. Готовый пакет появится в `dist/Milix.app`.
-
-Интеграционные тесты AppKit на встроенном дисплее:
-
-```bash
-TILIX_RUN_APPKIT_SMOKE=1 TILIX_TEST_DISPLAY=builtin swift test
-```
-
-
-[Документация проекта](doc/README.md) включает карту архитектуры, сценарии отладки и проверку релиза.
-
-## Лицензия и авторы
-
-Автор порта Milix для macOS — [ZullaX](https://github.com/ZullaX). Tilix для Linux создан Gerald Nunn и участниками проекта. Milix распространяется по [MPL‑2.0](LICENSE). Список авторов и использованных компонентов приведён в [CREDITS.md](CREDITS.md), условия использования значка и иконок — в [AppIcon.LICENSE](Resources/AppIcon.LICENSE).
+[ZullaX](https://github.com/ZullaX) maintains Milix for macOS. Gerald Nunn and contributors created the original Tilix for Linux. Milix is available under the [MPL‑2.0](LICENSE). See [credits](CREDITS.md) and [icon notices](Resources/AppIcon.LICENSE).

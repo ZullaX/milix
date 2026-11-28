@@ -1,8 +1,8 @@
-# Отладка
+# Debugging
 
-Команды выполняются из корня проекта. Для GUI-тестов нужна активная графическая сессия macOS.
+Run commands from the repository root. GUI tests need an active macOS desktop session.
 
-## Запуск и тесты
+## Launch and test
 
 ```bash
 swift run Milix --group debug --preferences
@@ -10,29 +10,21 @@ swift test
 TILIX_RUN_APPKIT_SMOKE=1 TILIX_TEST_DISPLAY=builtin swift test
 ```
 
-`TILIX_TEST_DISPLAY` принимает `builtin`, имя дисплея или его числовой ID. Тестовые окна позиционируются на выбранном экране, а системный основной дисплей сохраняется. `--group` изолирует маршрутизацию запуска, поэтому отладочный вызов не попадёт в уже открытый экземпляр из другой группы. Для списка параметров запустите `swift run Milix --help`.
+`TILIX_TEST_DISPLAY` accepts `builtin`, a display name, or its numeric ID. Test windows move to that screen without changing the system's primary display. `--group` isolates launch routing from other running Milix instances. Run `swift run Milix --help` to list CLI options.
 
-### Действия CLI по UUID
+### Target a terminal by UUID
 
-В нужной панели выполните `printf '%s\n' "$TILIX_ID"`, затем передайте полученный UUID
-команде для уже запущенного Milix. Если экземпляр запущен с `--group`, укажите ту же группу.
+Run `printf '%s\n' "$TILIX_ID"` in the pane and pass the result to Milix. If the running instance uses `--group`, supply that same group.
 
 ```bash
 swift run Milix --action terminal-read-only --terminal-uuid "$uuid"
 ```
 
-Команда ищет панель во всех окнах и сеансах этого экземпляра. Добавьте
-`--focus-window`, чтобы поднять окно панели. Поддерживается и написание Tilix `--terminalUUID`.
+The action searches all windows and sessions in the selected instance. Add `--focus-window` to raise the pane's window. The Tilix spelling `--terminalUUID` is also supported.
 
-Удалённый `--action` ждёт подтверждения от экземпляра. Код `0` означает,
-что действие выполнено. При неизвестной цели или ошибке маршрута команда
-возвращает `1` и пишет причину в stderr. Код дочерней команды доступен в PTY.
+A forwarded `--action` waits for acknowledgment. Status `0` means the action succeeded. An unknown pane or routing failure returns `1` with a reason on standard error. A child command's status is available in its PTY.
 
-Проверка Quake в настоящем полноэкранном Space временно переводит тестовое
-окно в полноэкранный режим. В интерактивной сессии её можно включить флагом
-`TILIX_RUN_FULLSCREEN_SMOKE=1` и фильтром `testQuakeAppearsInAnActualFullScreenSpace`.
-
-### Целевые прогоны
+### Targeted tests
 
 ```bash
 swift test --filter TerminalIntegrationTests.testLivePTYDecodesANSI256AndTrueColor
@@ -43,34 +35,32 @@ TILIX_RUN_APPKIT_SMOKE=1 TILIX_TEST_DISPLAY=builtin swift test --filter QuakeInt
 swift test --filter InstallerCleanupTests
 ```
 
-Для установленного `htop` можно запустить проверку цвета с реальным PTY:
+The Quake test named `testQuakeAppearsInAnActualFullScreenSpace` temporarily puts a test window in full screen. Enable it with `TILIX_RUN_FULLSCREEN_SMOKE=1` in an interactive session.
+
+If `htop` is installed, run this live PTY color check:
 
 ```bash
 NO_COLOR=1 TILIX_TEST_HTOP="$(command -v htop)" swift test \
   --filter TerminalIntegrationTests.testHtopProducesColoredCellsInNewPTY
 ```
 
-Для тестов Связки ключей задайте `TILIX_RUN_KEYCHAIN_SMOKE=1`. Для сквозного теста вставки пароля также нужен `TILIX_RUN_APPKIT_SMOKE=1`. Проверяйте число пропущенных тестов в отчёте XCTest.
+Set `TILIX_RUN_KEYCHAIN_SMOKE=1` for Keychain tests. The end-to-end password insertion test also needs `TILIX_RUN_APPKIT_SMOKE=1`. Check XCTest's report for skipped tests.
 
-Если SwiftPM выдаёт ошибку на `Shaders.metal`, см. [варианты сборки](releasing.md#сборка).
+## Reproduce common symptoms
 
-## От симптома к воспроизведению
+- **Incorrect input or paste.** Run `od -An -tx1` in the pane. Trace the input from AppKit through `SwiftTermEngine` to the PTY, and check encoding and read-only mode.
+- **Monochrome htop.** Check `TERM`, `COLORTERM`, and `NO_COLOR` in the affected pane. Milix drops inherited `NO_COLOR` when spawning a PTY. The shell or command may set it again.
+- **White background in a dark window.** Check **Use theme colors** in the profile and compare the resolved colors in `TerminalViewController.applyColors` against the window appearance. `TerminalAppearanceTests` covers theme changes.
+- **Missing scrollbar.** Check the profile, active buffer, and output volume. Run `seq 500` in one pane and compare it with its neighbor. Full-screen programs in the alternate buffer may have no scrollback.
+- **Empty thumbnail or changing geometry.** Open the sidebar and compare `stty size` before and after. Check thumbnail text pixels independently of background colors. See `AppWindowIntegrationTests`.
+- **Some panes miss synchronized input.** Check the session toggle, each pane's participation, and read-only state. `echo "$TILIX_ID"` identifies each recipient PTY.
+- **Drag or restore failure.** Record whether the session moved live or was loaded from a file. Check PID and focus for live moves. Check the split tree, directory, and profile for restored sessions.
+- **Quake shortcut failure.** Check global registration and conflicts with other apps. Test from another application and across Spaces.
 
-| Симптом | Что проверить |
-| --- | --- |
-| Неправильный ввод или вставка | Воспроизведите через оболочку с `od -An -tx1`. Проверьте цепочку от AppKit через `SwiftTermEngine` до PTY, профиль кодировки и режим «только чтение». |
-| `htop` монохромный | В проблемной панели проверьте `TERM`, `COLORTERM` и `NO_COLOR`. Milix исключает унаследованный `NO_COLOR` при создании PTY. Оболочка или команда могут задать его явно. Для проверки ANSI используйте команду ниже. |
-| Белый фон при тёмном окне | Проверьте «Использовать цвета темы» в профиле. Сверьте фактическую тему окна и разрешённые цвета в `TerminalViewController.applyColors`. Прогон `TerminalAppearanceTests` проверяет смену темы. |
-| Не видна полоса прокрутки | Проверьте настройку профиля, обычный буфер и объём вывода. Запустите `seq 500` в одной панели и сравните с соседней. Для полноэкранного приложения с альтернативным буфером история может быть недоступна. |
-| Нет текста в миниатюре или меняется геометрия | Откройте боковую панель и сравните `stty size` до и после. Для миниатюры проверяйте пиксели текста отдельно от цвета фона. См. `AppWindowIntegrationTests`. |
-| Синхронный ввод идёт не во все панели | Проверьте режим сеанса, кнопку участия каждой панели и её режим «только чтение». В тестовом сеансе можно напечатать `echo "$TILIX_ID"`, чтобы увидеть, в каких PTY команда выполнилась. |
-| Проблема с переносом или восстановлением | Зафиксируйте, был ли это живой перенос или открытие файла. При живом переносе сверяйте PID и фокус, при открытии файла — дерево разбиений, каталог и профиль. |
-| Quake работает из кода, но не по клавише | Проверьте регистрацию глобального сочетания и конфликт с другим приложением. Вызов из другого приложения и переход между Spaces проверяются вручную. |
-
-Проверка базового ANSI, 256 цветов и RGB:
+Use this command to compare basic ANSI, indexed color, and true color:
 
 ```bash
 printf '\033[31mANSI\033[0m \033[38;5;202m256\033[0m \033[38;2;80;190;255mRGB\033[0m\n'
 ```
 
-Для проблем со стартом, Finder Services и типами файлов проверяйте собранный `.app`. Запуск через SwiftPM удобен для отладки движка, а регистрацию служб и ассоциаций задаёт `Info.plist` бандла.
+For startup, Finder Services, and file associations, verify the [packaged app](releasing.md#build). Its `Info.plist` registers the services and document types.

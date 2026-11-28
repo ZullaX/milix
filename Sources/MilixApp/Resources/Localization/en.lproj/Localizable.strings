@@ -404,3 +404,10 @@
 "Terminal Activity" = "Terminal Activity";
 
 "Check for Updates…" = "Check for Updates…";
+"Language" = "Language";
+"Restart Milix to apply the language change." = "Restart Milix to apply the language change.";
+"Press a shortcut…" = "Press a shortcut…";
+"Fix terminal grid" = "Fix terminal grid";
+"Unlock terminal grid" = "Unlock terminal grid";
+"A process is still running in this window." = "A process is still running in this window.";
+"There are multiple sessions open in this window." = "There are multiple sessions open in this window.";
