@@ -178,7 +178,10 @@ final class AppWindowIntegrationTests: XCTestCase {
             }
             return false
         }
-        XCTAssertTrue(try containsColor(in: secondImage) { $0.blueComponent > 0.7 && $0.redComponent < 0.2 })
+        XCTAssertTrue(try containsColor(in: secondImage) {
+            // AppKit color conversion and the translucent pane can shift channel values.
+            $0.blueComponent > 0.7 && $0.blueComponent - max($0.redComponent, $0.greenComponent) > 0.45
+        })
         for (row, image) in [firstImage, secondImage].enumerated() {
             let cell = try XCTUnwrap(sidebarTable.view(atColumn: 0, row: row, makeIfNecessary: true))
             let preview = try XCTUnwrap(descendants(cell, of: NSImageView.self).first)

@@ -1333,7 +1333,9 @@ final class TerminalIntegrationTests: XCTestCase {
         cursorView.feed(text: "\u{1B}[3;1H\u{1B}[2K\u{1B}[?2501l\u{1B}[2 k"
                         + "\u{1B}]8;;\(link)\u{7}שלום\u{1B}]8;;\u{7}")
         let bidiCell = cursorView.caretFrame.size
-        let visualColumn = try XCTUnwrap((4..<cursorView.getTerminal().cols).first { column in
+        // The RTL run can start at the left margin or align to the right.
+        // Logical column zero must be at a different visual column in either layout.
+        let visualColumn = try XCTUnwrap((1..<cursorView.getTerminal().cols).first { column in
             let point = NSPoint(x: bidiCell.width * (CGFloat(column) + 0.5),
                                 y: cursorView.bounds.maxY - bidiCell.height * 2.5)
             return cursorView.screenCell(at: point)?.col == 0
