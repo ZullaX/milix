@@ -8,7 +8,7 @@ import Foundation
 package enum Constants {
     package static let applicationID = "io.github.milix.Milix"
     package static let applicationName = "Milix"
-    package static let applicationVersion = "0.3.1-macOS.5"
+    package static let applicationVersion = "0.3.2-macOS.6"
     package static let applicationAuthor = "ZullaX"
     static let configFolderName = "tilix"
     static let applicationSupportSubpath = "Tilix" // Preserve data from prerelease macOS builds.
