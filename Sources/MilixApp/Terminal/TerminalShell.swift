@@ -42,7 +42,7 @@ enum TerminalShell {
         return [path ?? systemPath(environment: environment)] + (login ? ["-l"] : [])
     }
 
-    private static func systemPath(environment: [String: String]) -> String {
+    static func systemPath(environment: [String: String]) -> String {
         // Launch Services may omit SHELL. Read the login account without doing a hostname lookup.
         let configuredBufferSize = sysconf(_SC_GETPW_R_SIZE_MAX)
         var record = passwd()

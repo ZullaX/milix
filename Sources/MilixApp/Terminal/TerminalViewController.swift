@@ -660,7 +660,7 @@ final class TerminalViewController: NSViewController {
     }
 
     private func launch() throws {
-        let environment = ProcessInfo.processInfo.environment
+        let environment = TerminalEnvironment.variables
         let custom = Self.nonEmpty(overrideCommand) ?? (profile.useCustomCommand ? Self.nonEmpty(profile.customCommand) : nil)
         do {
             let command = try custom.map { try TerminalCommand.resolve($0, environment: environment, directory: initialDirectory) }
@@ -677,6 +677,7 @@ final class TerminalViewController: NSViewController {
             }
             phase = .running
             var launchEnvironment = settings.setProxyEnv ? TerminalProxyEnvironment.systemVariables(inherited: environment) : [:]
+            launchEnvironment["PATH"] = environment["PATH"]
             if custom == nil { launchEnvironment["SHELL"] = command[0] }
             try engine.spawn(command: command, workingDirectory: initialDirectory, environment: launchEnvironment)
             activity.start()
